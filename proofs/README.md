@@ -62,7 +62,7 @@ never from its code.
 | 0 | The export's `BITS8`, `DIGIT8` (a byte as bits, as a nested sum), `select_const` on it, and `TOP2` (six words below 2^254) | `Functions/Words.v`: `BITS8_eval`, `DIGIT8_eval`, `eval_select`, `TOP2_correct` | **proven** |
 | 1 | The CRT-Montgomery reduction is exact for every product below `CRT_MAX`, and gives S·R⁻¹ in F_p | `Arith/Montgomery.v`: `reduce_exact`, `reduce_mod_p`, `reduce_bound` | **proven** |
 | 1 | Pilot: simple-groth16's `fp_mul.simpl` accepts exactly the right witnesses (below) | `Examples/FpMulCorrect.v`: `fp_mul_correct` | **proven** |
-| 1 | The other field operations the generator emits: sums of products, subtraction, range checks | | next |
+| 1 | Every F_p block the Groth16 export uses (`mul`, `reduce_dot`, `mul_const`, `lin_const`, `add`, `neg`, `sub`, and curve.py's zero, equality and range checks): its word, its bound, its value in F_p | `Arith/Blocks.v`; `Tests/BlocksExport.v` checks they are the export's text | **proven** |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -90,19 +90,20 @@ Theorem fp_mul_correct (w : env) :
   eval w main VUnit = Some VUnit <->
   exists a b, w "w_in" = Some (input a b) /\
     0 <= a < 2 ^ 254 /\ 0 <= b < 2 ^ 254 /\
-    (from_mont a * from_mont b) mod p = from_mont expected.
+    (fe a * fe b) mod p = fe expected.
 ```
 
 In words: the program accepts exactly the witnesses that are two words below 2^254 whose field
 elements multiply to the expected element. It accepts no other witness (soundness), and it accepts
 every such one (completeness).
 
-The proof follows the program's parts, and each part is used only through its statement:
+`fe x` is the field element of the Montgomery word x, x·R⁻¹ mod p. The program is, by conversion, three blocks
+of the library (`main_blocks`), and the proof uses only their statements:
 
-1. The bit checks (`n16`–`n21`) give a, b < 2^254.
-2. So a·b < `CRT_MAX`, the precondition of the level-1 theorem.
-3. That theorem says what `n1`–`n9` compute, and that the result is below 2p.
-4. Being below 2p is what the final comparison (`n11`–`n15`) needs.
+1. The bit checks (`top2_check`, `n16`–`n21`) give a, b < 2^254.
+2. So a·b < `CRT_MAX`, the precondition of `mul_spec` (`n1`–`n9`), which gives the reduced word, below 2p,
+   and its field element.
+3. Being below 2p is what `assert_eq_const_spec` (`n11`–`n15`) needs.
 
 simple-groth16's own notes on this example warn that without the bit checks, a pair of words could
 give the expected word for a wrong product. The theorem shows that the checks prevent it.
@@ -139,14 +140,15 @@ proofs/
 │   │   ├── Sha256.v               SHA-256, and the jets' hashing context
 │   │   ├── Jets.v                 what each jet computes
 │   │   ├── Term.v                 combinators and eval
-│   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees
-│   ├── Arith/                     level 1: Constants.v, Montgomery.v
+│   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees, balanced trees, sums
+│   ├── Arith/                     level 1: Constants.v, Montgomery.v, Blocks.v (the F_p blocks)
 │   ├── Functions/Words.v          the export's BITS8, DIGIT8 and TOP2
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
+│   ├── Tests/BlocksExport.v       the blocks are the export's text
 │   ├── Run/RunVerifier.v          the deployed verifier, run (just prove-run)
 │   ├── Check.v                    the results, and what they rest on
-│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Witness.v
+│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Samples.v, Witness.v
 └── tools/                         export.py, simpl2rocq.py, wit2rocq.py, gen_tests.py
 ```
 

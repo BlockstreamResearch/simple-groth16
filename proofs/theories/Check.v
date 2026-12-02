@@ -6,7 +6,7 @@
     level-0 assumptions, see [README.md]). *)
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
-From Groth16 Require Import Functions.Words.
+From Groth16 Require Import Functions.Words Arith.Blocks Tests.BlocksExport.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -26,3 +26,17 @@ Print Assumptions eval_select.
 
 Goal True. Proof. idtac "TOP2_correct (level 0): TOP2 accepts six words exactly when each is below 2^254". Abort.
 Print Assumptions TOP2_correct.
+
+Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
+Print Assumptions mul_spec.
+Print Assumptions sqr_spec.
+Print Assumptions mul_const_spec.
+Print Assumptions reduce_dot_spec.
+Print Assumptions lin_const_spec.
+Print Assumptions add_spec.
+Print Assumptions neg_spec.
+Print Assumptions sub_spec.
+Print Assumptions assert_eq_const_spec.
+Print Assumptions zero_check_spec.
+Print Assumptions eq_check_spec.
+Print Assumptions lt_const_spec.

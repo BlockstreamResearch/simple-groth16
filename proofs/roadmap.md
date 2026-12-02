@@ -95,8 +95,9 @@ They join at M7b.
   a wide constant as its tree of words (`get_path_word`); bits (`get_path_bit`, `eval_bit`); `checks`
   (`eval_checks`, over `pairs`) and `seq` (`eval_seq`). `let`, `scope`, `with_env` and `call` are plain
   `comp`/`pair`, which `cbn [eval]` takes apart: they need no lemma.
-- [ ] `balanced` trees in general (`dsl.balanced`, `balanced_paths`). Deferred to M4, where the environments are deep:
-  M1's inputs are small enough to write out.
+- [x] `balanced` trees in general (`dsl.balanced`, `balanced_paths`: `eval_bal`, `balanced_paths_get`) and
+  `dsl.pairwise_sum` (`psum_forall2`), done in M2 for `crt_dot`.
+- [x] `top2_check` (`top2_check_succeeds`) moved here from `Functions/Words.v`: `fp_mul` uses it too.
 - [x] `select_const`: `eval_ctree` (a case tree of depth k on the nested sum reaches `leaf d`) and `eval_select`
   (on `DIGIT8` of the byte at a path). That a given table's term *is* `ctree 8 leaf 0` is checked where the table is
   used (M5).
@@ -109,13 +110,22 @@ They join at M7b.
 
 ### M2: F_p blocks (L1)
 
-- [ ] `theories/Arith/Blocks.v`: `Rep W x hi := 0 ≤ W ≤ hi ∧ W ≡ x·R (mod p)`, and a CRT version.
-- [ ] Products: `crt_dot` + `reduce` = `reduce_dot`, `reduce`, `mul`, `sqr`, `dot` (reuse `Arith/Montgomery.v`).
-- [ ] Linear: `mul_const`, `lin_const`, `add`, `neg`, `sub`, `double`, `normalize`, `to_mont`, `from_mont`;
-  `crt_add`, `crt_neg`, `crt_sum`.
-- [ ] Checks: `assert_eq_const`, `is_zero_flag`, `zero_check`, `is_eq_flag`, `eq_check`, `lt_const_check`.
-- [ ] Pilots: `build/fp_basic_*.simpl`, `fp_chain_*.simpl`, `fp_dot_*.simpl` (written by `tests/test_fp.py`).
-- [ ] `fp_mul_correct` re-proven through the library in about 30 lines.
+- [x] `theories/Arith/Blocks.v`: each block is a function on terms writing `Sym`'s text, and its lemma holds for
+  any operand terms. `ew w t v X` (t computes the word X), `fe X` (its element, X R⁻¹ mod p), and `fp.py`'s
+  bounds `red_hi`, `mult_at_least`. Every lemma gives the word, its bound, and its value in F_p.
+- [x] Products: `reduce` (`ew_reduce`), `mul`, `sqr` (`mul_spec`, `sqr_spec`), and `crt_dot` + `reduce_dot`
+  (`crt_dot_spec`, `reduce_dot_spec`) over the balanced tree of operands and the pairwise sums.
+- [x] Linear: `mul_const` (so `normalize`, `to_mont`, `from_mont`), `lin_const`, `add` (so `double`), `neg`,
+  `sub`. Not done: `dot`, `crt_add`, `crt_sum`, `crt_neg`: the Groth16 path never calls them (and `crt_neg` needs
+  `scalar_negate`, which neither the export nor the model has).
+- [x] Checks: `assert_eq_const`, `is_zero_flag`, `zero_check`, `eq_check` (`is_eq_flag` = `zero_check` of a
+  `sub`), `lt_const_check` (limb by limb, `lex2`). Also `jet2_inv`: if a two-word jet ran, its operands were words.
+- [x] Instead of the `fp_basic`/`fp_chain`/`fp_dot` pilots (tests with fixed words, not in the export):
+  `Tests/BlocksExport.v` checks by conversion that definitions of the export *are* the blocks (`reduce_dot` of 4,
+  `crt_dot` of 2, `reduce`, `neg`, `mul_const`, `lin_const`, `lt_const_check`), from `Generated/Samples.v`
+  (the justfile's `samples`).
+- [x] `fp_mul_correct` re-proven through the library: `main` is the blocks by conversion (`main_blocks`), and
+  the proof is about 55 lines (was about 250).
 
 ### M3: Certificate spike, then the checker (decision gate)
 
@@ -228,3 +238,9 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
 - 2026-12-02: M1: `Layout.v`, and `BITS8`, `DIGIT8`, `TOP2` and `select_const` proven, closed (`just prove` 11 s).
   Mutation test: changing one `take` to `drop` in `TOP2`'s generated text makes `Words.v` fail (`Not convertible`).
   Left open: general `balanced` trees (moved to M4). **M1 done** but for that box.
+- 2026-12-02: M2: `Arith/Blocks.v`, all closed (`just prove` 13 s from clean). The Groth16 path uses only
+  `normalize add sub reduce_dot mul_const neg lin_const double` and curve.py's checks, all covered. The templates
+  were checked against the export by conversion (`Tests/BlocksExport.v`): the first guess of `n127`'s constant was
+  wrong (it is −3/2, not 1), which the check caught. Balanced trees done here, which closes M1. **M2 done.**
+  For M3: the blocks need the operand terms and constants; a certificate has to record them per block (the
+  Montgomery constants can be recovered from the `fe_multiply` constant, c = k C1⁻¹ mod p_s).

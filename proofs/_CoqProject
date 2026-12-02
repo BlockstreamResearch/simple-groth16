@@ -7,10 +7,13 @@ theories/Simplicity/Term.v
 theories/Simplicity/Layout.v
 theories/Arith/Constants.v
 theories/Arith/Montgomery.v
+theories/Arith/Blocks.v
 theories/Generated/FpMul.v
 theories/Examples/FpMulCorrect.v
 theories/Generated/Functions.v
 theories/Functions/Words.v
+theories/Generated/Samples.v
+theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v
 theories/Check.v
 theories/Generated/Verifier.v

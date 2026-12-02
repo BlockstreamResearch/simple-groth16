@@ -44,34 +44,6 @@ Qed.
 
 (** ** [TOP2]: six words are below 2^254 *)
 
-(** One word's check ([pairing.py: top2_zero]): the [or_1] of its two top bits is 0. *)
-Definition top2_check (p : list bool) : term :=
-  Comp (Comp (Comp (at_path (p ++ repeat false 7) Iden) (Jet Or1)) (Jet Complement1)) (Jet Verify).
-
-Lemma top2_bits y : 0 <= y < 4 -> (Z.odd (y / 2) || Z.odd y)%bool = negb (y =? 0).
-Proof. intros Hy. assert (y = 0 \/ y = 1 \/ y = 2 \/ y = 3) as [-> | [-> | [-> | ->]]] by lia; reflexivity. Qed.
-
-Lemma top2_check_succeeds w p v x :
-  get_path p v = Some (encode 8 x) -> 0 <= x < 2 ^ 256 ->
-  succeeds w (top2_check p) v <-> x < 2 ^ 254.
-Proof.
-  intros Hp Hx. unfold succeeds, top2_check. cbn [eval].
-  rewrite eval_at_path, get_path_app, Hp.
-  change (encode 8 x) with (encode (length (repeat false 7) + 1) x).
-  rewrite get_path_word.
-  replace (modulus 1 ^ low (repeat false 7)) with (2 ^ 254) by reflexivity.
-  set (y := x / 2 ^ 254).
-  assert (Hy : 0 <= y < 4).
-  { split; [apply Z.div_pos; lia | apply Z.div_lt_upper_bound; lia]. }
-  cbn [eval]. rewrite encode_S, modulus_0, !encode_0. cbn [eval].
-  rewrite or_1_bits. cbn [eval]. rewrite complement_1_bit. cbn [eval].
-  rewrite verify_bit, top2_bits by exact Hy.
-  destruct (Z.ltb_spec x (2 ^ 254)) as [Hlt | Hge].
-  - assert (y = 0) as -> by (apply Z.div_small; lia). cbn. split; [lia | discriminate].
-  - assert (1 <= y) by (apply Z.div_le_lower_bound; lia).
-    replace (y =? 0) with false by (symmetry; apply Z.eqb_neq; lia). cbn. split; [congruence | lia].
-Qed.
-
 Theorem TOP2_correct w a b c d e f :
   Forall (fun x => 0 <= x < 2 ^ 256) [a; b; c; d; e; f] ->
   eval w TOP2 (VPair (VPair (VPair (encode 8 a) (encode 8 b)) (VPair (encode 8 c) (encode 8 d)))

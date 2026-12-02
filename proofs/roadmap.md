@@ -9,29 +9,26 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after the loop's shape and its 4 shared step bodies (commit `acb7406`).
-  `just prove` writes `main` (`just main`) and checks that its 9 functions are the proven text; it translates the
-  loop on its own (`Generated/MainLoop.v`: `--only n10848 --outside Generated.Functions`, 49 s to compile), and
-  `tools/loop2rocq.py` lists its 88 steps (`Generated/MainSteps.v`). Proven: `main_loop_term` (the list rebuilds
-  the last step), `main_loop_kinds` (step k has kind `STEPS[k]`, commits as `COMMIT[k]`; bodies `n1490` D, `n1523`
-  D committed, `n1505` A−, `n1515` A+, own bodies at 39 46 52 67 76 86 87), `loop_eval` (the loop runs its steps one
-  after the other), `body_d_ body_dc body_am body_ap` (a shared body that succeeds is its step function on its part
-  of the state, the transcript absorbing the leaf, the rest kept).
-- **Next step:** the loop invariant over `main_loop`, by induction with `loop_eval`.
-  (1) An aval for the whole state (((core, so), h), ((run_any, run_commit), run_rest)), run_rest =
-  ((c_p, c_m), (X_B, Y_B)), ((X_1, Y_1), in0) (`Main/Bodies.v: state, rest`), and the valuation of step k: the
-  `Relations.step` state after k steps at z (N, D, x, y), se and so the Horner sums of its relations, the run values
-  `run_any`/`run_commit` at z, r, and c_p, c_m, X_B, Y_B, X_1, Y_1 at z. The witness gives `values`: λ and a of step
-  k are `fe` of leaf k's words; `lines` are `fe` of the constants d_k.
-  (2) `n1501` is −Y_B: it decompiles to `BMulConst (BPath HHOOHOO) c`; a `cert_sound` lemma on the state's aval.
-  (3) Each kind: apply the body lemma, the function's `*_spec`, then `Bridge`'s `*_step`; the new state matches
-  because `matches` only reads values mod p (prove `matches` respects `eqp` of the valuations pointwise).
-  `STEP_D_spec` has the committed shape; `stepdc_in`/`stepa_in` are with `step_leaf (2^256-1)`, so a's words below
-  2^254 come out (`*_tight`).
-  (4) The 7 window steps: own bodies with `win_factors` (`select_const` on the input's digits, `T6`, `prod`):
-  decompile each, or prove them by hand on `Layout.select_const`; they must give `gfac`.
-  (5) The transcript: h after k steps is `sha_leaf` folded over the leaves.
-  Then `setup`, `final`, the input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
+- **Stopped at:** M5 on `main`, after the loop induction over its 81 shared steps (commit `8aad549`).
+  Proven: the loop's shape (`Main/{Steps,Loop}.v`: 88 steps rebuild the program, step kinds, commits); the shared
+  bodies (`Main/Bodies.v`); each shared step keeps the invariant (`Main/StepOk.v`: `step_d_ok`, `step_dc_ok`,
+  `step_ap_ok`, `step_am_ok`, with `n1501_neg`: `n1501` is −Y_B); the induction (`Main/LoopInv.v`): `loop_inv`
+  (if every step keeps `linv`, a run of the loop that succeeds ends in a state matching `fold_left pstep ksteps`,
+  i.e. `Relations.step`'s fold at z with se, so the program's Horner sums) and `shared_step_ok` (the shared steps
+  keep `linv`, given `leaf_ok n`).
+- **Next step:** discharge what `loop_inv` still takes, then the transcript.
+  (1) The 7 window steps (39, 46, 52, 67, 76: A± with windows; 86 F1; 87 F2): `step_ok n` for each. Their own
+  bodies (`body_of n2502` ...) compute g_N, g_D by `win_factors` (`select_const` on the input's digits, `T6`,
+  `prod`), then call `STEP_A`; F1 reads X_1, Y_1 and F2 X_B·FROB2 (`DERIVED`) from run_rest, which `linv` must then
+  also cover (extend `restv` to X_1, Y_1; F2's X2 is a `mul_const` like `n1501`). They must give `gfac`.
+  (2) `leaf_ok n` for the shared steps: define `values` from the witness (λ, a of leaf k as `fe` of its words,
+  assuming the witness values have their declared types) and `lines` from the step constants (`LShared _ d _`:
+  `Comp Unit (Const 10 x)`, 4 words below p, by computation; window steps: the constant inside the body).
+  (3) The transcript: put h in `linv` as `sha_leaf`/`sha64` folded over the leaves (the step lemmas already give
+  each step's h').
+  (4) Relate the final se, so to `combine_rels` (a Horner lemma over `parities COMMIT`).
+  Then `setup` (it gives the initial state: `linv acc0 S0` with N, D = c_m, c_p and x, y = B at z), `final`, the
+  input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -221,6 +218,8 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [x] `main`'s 9 functions are the proven text (`just prove` checks the sha256 of their translation).
 - [x] The loop's shape: `main_loop` (88 steps, generated) rebuilds the program's last step; step kinds and
   commits; the 4 shared bodies (`Main/{Steps,Loop,Bodies}.v`).
+- [x] The loop induction (`loop_inv`), and the 81 shared steps keep the invariant (`shared_step_ok`, given each
+  step's leaf and constants); `n1501` is −Y_B.
 - [ ] `main`: `just prove` writes and translates it (as `export.py` does the export); the 90 witness nodes, each used
   once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
   binding (`binding.root_check`).
@@ -373,3 +372,12 @@ the fixture key.
   conversion between two copies would unfold a shared DAG. `main_loop_term` by `reflexivity` (lazy conversion
   meets the same constants at once), `main_loop_kinds` against `Relations.STEPS` and `COMMIT`, and the 4 body
   lemmas: all closed. Mutation test: `body_ap` with c_p, c_m swapped fails. `just prove` from clean: 72 s.
+- 2026-12-02: M5 on `main`: the loop induction. The invariant is stated through `Bridge`'s valuations: the state
+  and run under `sval` (vars 0–20, independent of the step), the leaf and constants under the function's own
+  valuation (`stepd_val` ...: their index past a's 6 values is only known once `nth k (va v)` is). `pstep` carries
+  se, so exactly (not mod p), as the step lemmas give them. `n1501` (−Y_B) by `Blocks.mul_const_spec` on its
+  path (`fe C1501 = p − 1`, `red_hi (KB·C1501) ≤ KB`). Traps: `cbn [matches]` also unfolds `step_state` (split
+  the input match with `split`); a `let '(..)` pattern in a definition blocks `destruct`/`exists` on a `step`
+  term whose implicit pair types differ (use projections); in a heredoc'd Python string, a trailing `/\` joins
+  lines. Mutation tests: A− body as `Relations`' A+ step, and se·r for se·r² in `pstep`, both fail. All closed;
+  `just prove` 26 s incremental.

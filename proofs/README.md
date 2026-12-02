@@ -74,6 +74,8 @@ never from its code.
 | 1 → 3 | On the loop's values at z, each step function's spec is one step of `relations`' loop, its new relations added to the Horner sums se and so | `Pairing/Bridge.v`: `stepd_step`, `stepdc_step`, `stepa_step` | **proven** |
 | 0 | `main`'s loop is its 88 steps in order (the list rebuilds the program's last step), step k of kind `STEPS[k]`, committing as `COMMIT[k]` | `Main/Loop.v`: `main_loop_term`, `main_loop_kinds`; `Main/Steps.v`: `loop_eval` | **proven** |
 | 0 | A shared step body of `main`'s loop that succeeds is its step function on its part of the state, the transcript absorbing the leaf, the rest kept | `Main/Bodies.v`: `body_d_`, `body_dc`, `body_am`, `body_ap` | **proven** |
+| 1 → 3 | Each shared step of `main`'s loop takes a state matching `Relations`' state at z (with se, so) to one matching the next, the committed words below 2^254; `n1501` is −Y_B | `Main/StepOk.v`: `step_d_ok`, `step_dc_ok`, `step_ap_ok`, `step_am_ok`, `n1501_neg` | **proven** |
+| 1 → 3 | If every step keeps the loop invariant, a run of `main`'s loop that succeeds ends in `Relations`' fold over `STEPS` at z; the 81 shared steps keep it, given their leaf and constants | `Main/LoopInv.v`: `loop_inv`, `shared_step_ok` | **proven** (window steps, leaves: next) |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -157,7 +159,8 @@ proofs/
 │   ├── Pairing/                   Bounds.v (the generator's bounds), Relations.v (pairing.relations over a ring)
 │   ├── Functions/                 the export's 9 functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v (STEP_D_, STEP_D),
 │   │                              StepA.v, QChunk.v, T6.v
-│   ├── Main/                      simple-groth16's own program: Steps.v (a loop as a list of steps), Loop.v, Bodies.v
+│   ├── Main/                      simple-groth16's own program: Steps.v (a loop as a list of steps), Loop.v, Bodies.v,
+│   │                              StepOk.v (one step), LoopInv.v (the loop)
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
 │   ├── Tests/BlocksExport.v       the blocks are the export's text

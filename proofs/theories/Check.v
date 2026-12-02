@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -64,6 +64,9 @@ Print Assumptions step_dc_ok.
 Print Assumptions step_ap_ok.
 Print Assumptions step_am_ok.
 Print Assumptions n1501_neg.
+Goal True. Proof. idtac "loop_inv, shared_step_ok (main): if each step keeps the invariant, a run of main's loop that succeeds ends in Relations' state at z with se, so its Horner sums; the 81 shared steps keep it, given their leaf and constants (leaf_ok)". Abort.
+Print Assumptions loop_inv.
+Print Assumptions shared_step_ok.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

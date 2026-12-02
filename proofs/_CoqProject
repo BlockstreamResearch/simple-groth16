@@ -29,6 +29,7 @@ theories/Generated/MainSteps.v
 theories/Main/Loop.v
 theories/Main/Bodies.v
 theories/Main/StepOk.v
+theories/Main/LoopInv.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

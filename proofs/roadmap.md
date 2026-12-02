@@ -1,0 +1,215 @@
+# Roadmap: Rocq proofs of the Groth16 verifier
+
+The milestones, and what is done. Tick a box when its step is done, and add one line on what was found under
+**Log**, so that a new session can resume from this file alone. Each level is proved from the *statements* of the
+level below, never from its code.
+
+## Resume here
+
+- **Where:** this folder, on branch `feat/rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
+  `just --list` here for the recipes.
+- **Next step:** the first unticked box below.
+- **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
+  [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
+  plan by milestones).
+- **Origin:** `proofs/` comes from simplicityhl-simple-groth16, branch `feat/rocq-proofs` (commit `9feb3ee`). The
+  fixture is that repository's `contracts/tests/fixtures/multiplier` at `origin/main` (`fe7b75a`).
+
+## Target
+
+The program is `export : (main, hints) -> 1`: the closed Groth16 verifier that simplicityhl-simple-groth16 imports as
+`extern fn groth16_verify`, written by `tools/export.py` from `fixtures/multiplier/verification_key.json`.
+
+| | |
+|---|---|
+| simple-groth16 revision | `3a91959fad4e6f8d0a879cf1f8672bf4880b4575` |
+| fixture key (sha256 of `verification_key.json`) | `0bb99ba0fa39c895dad2e6b5de26be5e4ebf4a6a450784358954c4036e72192b` |
+| export text (sha256), 2,760,958 bytes | `6ef8d4f5ae8904b39b7db1c8e9d6a06f094811864ab86d952b822a87c9147e16` |
+| definitions | 10,975, of which 8,908 are constants (`k…`) |
+| key-independent functions (same text for every key) | `BITS8 DIGIT8 TOP2 EVAL QCHUNK T6 STEP_D STEP_D_ STEP_A` |
+
+The final theorem, split in two:
+
+```
+export_sound    : eval export (main, hints) = Some tt ->
+                    RelationsHold ∨ BadChallenge(ρ) ∨ BadChallenge(z)
+relations_sound : RelationsHold -> Groth16Verify vk x π      (modulo the labelled axioms below)
+```
+
+Out of scope: fflonk, and Groth16's own soundness.
+
+## Approach
+
+Translation validation with a certificate; Python stays outside the trusted base.
+
+1. `tools/simpl2rocq.py` imports the `.simpl`. A CMR computed in Rocq ties the term to the contract's address.
+2. Lemmas proven once: the Simplicity plumbing (paths, balanced trees, `let`, `scope`, `call`, case trees), and one
+   lemma per F_p block of `groth/core/fp.py` and `curve.py`, with the generator's own bound formulas.
+3. `tools/cert.py` (`CertSym(ClosedSym)`) records each definition's decomposition into blocks, with bounds. A Rocq
+   checker, proven sound once, validates the certificate against the imported term (`vm_compute`).
+4. The specs come from the mathematics: `relations` is ported once over an abstract ring, as `pairing.relations` is.
+5. Per-key constants (δ's lines, the (α,β) constant, the γ/IC tables, τ) are recomputed or checked in Rocq.
+
+Two tracks can run in parallel: **I** (implementation) is M1 → M5, and **S** (spec and math) is M6a → M6b and M7a.
+They join at M7b.
+
+| # | Milestone | Level | Track | Needs | Size (2–4 h sessions) |
+|---|---|---|---|---|---|
+| M0 | Baseline in simple-groth16 | – | – | – | 1 |
+| M1 | Simplicity plumbing + `BITS8`, `DIGIT8`, `TOP2` | L0 | I | M0 | 1–2 |
+| M2 | F_p block library + the `fp_*` pilots | L1 | I | M1 | 2–3 |
+| M3 | Certificate spike, then the checker (decision gate) | L1 | I | M2 | 1–2 |
+| M4 | The 9 key-independent functions | L2–L3 | I | M3, `relations` | 3–5 |
+| M5 | The whole export: implementation theorem | L3 | I | M4 | 3–5 |
+| M6a | Field and curve algebra | L2 | S | M0 | 3–5 |
+| M6b | Pairing-check algebra: relations ⇒ pairing equation | L3 | S | M6a | 4–8 |
+| M7a | Groth16 spec + per-key constants checker | L4 | S | M6a | 2–3 |
+| M7b | Wrapper, CMR, pruning, final theorem | L4 | – | M5, M6b, M7a | 2–3 |
+| M8 | (later) simple-groth16's standalone verifier | L4 | – | M1–M6b | 1–2 |
+
+## Milestones
+
+### M0: Baseline in simple-groth16
+
+- [x] Branch `feat/rocq-proofs` from `origin/main` (`3a91959`). Copy `proofs/` from simplicityhl-simple-groth16
+  (`feat/rocq-proofs`, `9feb3ee`), and the fixture from its `origin/main`.
+- [x] `tools/export.py`: the closed export and its witness, copied from simplicityhl-simple-groth16's `tools/groth16.py`.
+  It is byte-exact: on the old fixture key it gives the text whose sha256 the earlier plan records (`24e4c978…`).
+- [x] `justfile` here: `export`, `prove`, `prove-run`, `clean`. The pilot reads `../examples/fp_mul.simpl` (it was
+  the same file).
+- [x] The 9 named functions have the same text in the export, in the standalone verifier
+  (`examples/multiplier/verifier.simpl.gz`), and in the export of the old key.
+- [x] Update the paths left from the old layout: `theories/Run/RunVerifier.v`, `tools/wit2rocq.py`, `README.md`,
+  and `tools/gen_tests.py`, whose node test used the old fixture's sighash (`Tests/Sha256Tests.v` regenerated).
+- [x] Rocq 9.0.1 (OCaml 4.14.2), from the Rocq Platform opam switch `CP.2025.08.0~9.0~2025.08`. It is not on PATH by
+  default: run `eval $(opam env --switch='CP.2025.08.0~9.0~2025.08' --set-switch)` before `just`. Rocq 9.0 does not
+  know `rocq makefile --no-rocq-package-warning`, so the justfile leaves it out.
+- [x] `just prove` prints "Closed under the global context" for `reduce_exact`, `reduce_mod_p` and `fp_mul_correct`
+  (about 14 s from clean, the translation included).
+- [ ] `just prove-run` accepts the fixture witness, and on the 11 cases whose binding holds agrees with arkworks.
+
+### M1: Simplicity plumbing (L0)
+
+- [ ] `theories/Simplicity/Layout.v`: `proj` paths over `balanced` trees; a wide constant equals its tree of words
+  (`words_const`); `let` = `comp (pair packed iden) body`, `scope`, `with_env`, `call`, `seq`, `checks`, `consts`.
+- [ ] `select_const`: the case tree on a digit's bits returns `leaves[d]`.
+- [ ] `BITS8` and `DIGIT8`: a byte becomes its bits, and its value as a nested sum.
+- [ ] `TOP2`: it succeeds exactly when the 6 words are below 2^254.
+
+### M2: F_p blocks (L1)
+
+- [ ] `theories/Arith/Blocks.v`: `Rep W x hi := 0 ≤ W ≤ hi ∧ W ≡ x·R (mod p)`, and a CRT version.
+- [ ] Products: `crt_dot` + `reduce` = `reduce_dot`, `reduce`, `mul`, `sqr`, `dot` (reuse `Arith/Montgomery.v`).
+- [ ] Linear: `mul_const`, `lin_const`, `add`, `neg`, `sub`, `double`, `normalize`, `to_mont`, `from_mont`;
+  `crt_add`, `crt_neg`, `crt_sum`.
+- [ ] Checks: `assert_eq_const`, `is_zero_flag`, `zero_check`, `is_eq_flag`, `eq_check`, `lt_const_check`.
+- [ ] Pilots: `build/fp_basic_*.simpl`, `fp_chain_*.simpl`, `fp_dot_*.simpl` (written by `tests/test_fp.py`).
+- [ ] `fp_mul_correct` re-proven through the library in about 30 lines.
+
+### M3: Certificate spike, then the checker (decision gate)
+
+- [ ] `tools/cert.py`: `CertSym(ClosedSym)` with hooks on `Fp`, writing each definition's block trace (kind, paths,
+  constants, the bounds `Sym.check` receives).
+- [ ] `theories/Cert/`: a block IR, `compile : IR -> term` (the templates of `sym.py`, `fp.py`, `curve.py` only), and
+  `check : IR -> term -> bool` with `check ir t = true -> spec_of ir t`.
+- [ ] Spike on `EVAL`, then on `STEP_D_`.
+- [ ] Gate: each lemma is automatic, `STEP_D_` checks in about 2 minutes or less, and a new block kind costs one
+  lemma and one checker case. If not, `cert.py` writes Ltac scripts over the M2 lemmas instead. Record the decision
+  under **Log**.
+
+### M4: The 9 key-independent functions
+
+- [ ] `theories/Pairing/Relations.v`: `pairing.relations` over an abstract ring (also used by M6b).
+- [ ] `EVAL` (a(t) for a in F_p6, by Horner), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
+- [ ] `STEP_D`, `STEP_D_`, `STEP_A`: a step's relations added to the ρ-Horner sum, N, D, x and y updated. Each keeps
+  the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
+- [ ] A check that the 9 function texts' hashes are the proven ones.
+
+### M5: The whole export (L3, implementation)
+
+- [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
+  the initial N and D.
+- [ ] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`).
+- [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
+- [ ] The range checks a_i < r.
+- [ ] `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words are below 2^254,
+  Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and z = SHA256(ρ, Q).
+
+### M6a: Field and curve algebra (L2)
+
+Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the generator takes for granted.
+
+- [ ] BN254: p, r and t from x; p and r prime (Pocklington certificates); `ATE_NAF` is the NAF of 6x+2, and
+  `loop_steps()` gives 65 doublings and 23 additions.
+- [ ] Fields: F_p2 = F_p[u]/(u²+1) (p ≡ 3 mod 4), F_p6 = F_p2[v]/(v³−ξ) with ξ = 9+u not a cube, and
+  F_p12 = F_p6[w]/(w²−v) with v not a square are fields.
+- [ ] Flat form: F_p[w]/M with M = w¹²−18w⁶+82 is isomorphic to the tower (`poly.from_tower`, `to_tower`, `phi`).
+- [ ] The F_p2 helpers of `curve.py` (`add2`, `mul2`, `sqr2`, `norm2`) are F_p2 arithmetic.
+- [ ] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
+  into E(F_p12) and keeps the group law. The on-curve checks mean "on E" and "on E′".
+- [ ] Group law: the affine doubling and addition formulas form an abelian group (fiat-crypto's
+  `Curves/Weierstrass` if it builds with our Rocq, else our own proof with `nsatz`).
+- [ ] Lines: the line at P through the untwisted T is yP + c3·xP·w + c4·w³ up to an F_p factor, with c3 = −λ and
+  c4 = λ·xT − yT.
+- [ ] Frobenius: ψ on E′ (`FROB1`–`FROB3`) is an endomorphism, and ψ² scales x by a cube root of unity and negates y.
+  π^n on F_p12 is a ↦ a(t_n): w^p ≡ t_1, w^(p²) ≡ t_2, w^(p⁶) ≡ −w (mod M).
+- [ ] Constants: `THREE_HALVES`, `KAPPA` = 1/(3ξ), `FROB_W`, and the cube root in `DERIVED`.
+- [ ] Group orders, from Hasse's bound only: with generators checked by computation (factor certificates of r·h′,
+  `COFACTOR_PRIMES`), #E(F_p) = r, and E′(F_p2) is cyclic of order r·h′. ψ's eigenvalues (`PSI_EIGEN`) hold as
+  ψ(G) = [μ]G.
+- [ ] Cross-check the Rocq definitions against `bn254.py` on random points.
+
+### M6b: Pairing-check algebra (L3)
+
+- [ ] By computation: r | Λ, 27 | h, 3 ∤ p⁶+1; the twist has no 2-torsion; no prime of r·h′ divides k − q at any
+  addition (`additions_avoid_q`).
+- [ ] Parametricity: the relations at z are the polynomial relations evaluated at z.
+- [ ] Root counting gives the bad-challenge cases.
+- [ ] The torus T2 and compression; the T6 compression of the table factors (b0·b2 − b1² = κ).
+- [ ] The residue-witness theorem in torus form.
+- [ ] Slope hints ⇒ every step is the group law (one slope, T ≠ Q). The loop's end check ⇒ B ∈ G2.
+- [ ] `relations_sound`, modulo exactly the labelled axioms.
+
+### M7a: Spec and per-key constants (L4)
+
+- [ ] `theories/Spec/{BN254,Groth16}.v`: the curves, the affine Miller loop, the final exponentiation, and Groth16
+  Verify in product form. Run in Rocq on `fixtures/multiplier/cases.json`, it agrees with arkworks.
+- [ ] `theories/Keys/Constants.v`, a checker proven sound: δ's 88 lines, the Miller value of (α,β), K_i from
+  e(IC_i, γ), the window and τ tables (incrementally, with the 2^k-th roots and the T6 compression). About 30 minutes
+  per key at most.
+
+### M7b: Wrapper, CMR, final theorem (L4)
+
+- [ ] The model gains `sig_all_hash` (from the transaction), `assertl`, `assertr` and hidden nodes (`Term.v`,
+  `simpl2rocq.py`), and a CMR module (from upstream `Coq/Simplicity/MerkleRoot.v`).
+- [ ] A witness node used once in the tree unfolding makes the by-name environment sound (checked by computation).
+- [ ] A pruned program that succeeds ⇒ the unpruned one succeeds.
+- [ ] The CMR computed in Rocq is the one in the contract's `metadata.json`.
+- [ ] The wrapper's binding (`sha256_node`, `public_signal`), and the final theorem: the contract spends ⇒
+  Groth16Verify(vk, x, π) ∧ x = H(sighash, c), or a bad challenge.
+
+### M8 (later): the standalone verifier
+
+- [ ] simple-groth16's own program (`examples/multiplier/verifier.simpl.gz`): its 90 witness nodes and the Merkle
+  binding (`binding.root_check`), on M1–M6b.
+
+## Trusted base and labelled axioms
+
+`theories/Check.v` must print exactly these:
+
+1. The model: `Simplicity/Term.v`, and the jets in `Jets.v` and `Sha256.v`, tested against the harness.
+2. Hasse's bound for E(F_p) and E′(F_p2) (M6a derives the group orders from it).
+3. Bilinearity of the reduced ate pairing on G1 × G2 (only for the γ/IC tables and the sign conventions).
+4. SHA-256's collision resistance, for the CMR (pruning).
+5. Outside Rocq: the Fiat–Shamir probability (the theorem keeps the bad cases explicit), Groth16's soundness, and Rocq.
+
+## Gaps in the model found so far
+
+- Witness values are looked up by name (`env : string -> option value`), but a spender can give each occurrence of a
+  node its own value. The export has no witness nodes, but the wrapper has some (M7b).
+- There are no pruned or hidden nodes, and no `sig_all_hash` (M7b).
+
+## Log
+
+- 2026-12-02: M0 started. The export, its witness and the cases translate (10,975 definitions).
+- 2026-12-02: With Rocq 9.0.1 (opam), `just prove` is green: the three theorems are closed.

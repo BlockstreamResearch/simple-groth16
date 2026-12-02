@@ -65,7 +65,11 @@ never from its code.
 | 1 | Every F_p block the Groth16 export uses (`mul`, `reduce_dot`, `mul_const`, `lin_const`, `add`, `neg`, `sub`, and curve.py's zero, equality and range checks): its word, its bound, its value in F_p | `Arith/Blocks.v`; `Tests/BlocksExport.v` checks they are the export's text | **proven** |
 | 1 | The checker of the block IR is sound, for every input; a function is its IR, read back by `decompile` and checked by conversion | `Cert/IR.v`: `acheck_sound`; `Cert/Decompile.v` | **proven** |
 | 1 | The export's `EVAL`: on six words below 2^254 and t^2 within `KB`, a word within `EVAL_HI` whose field element is a(t) | `Functions/Eval.v`: `EVAL_spec` | **proven** |
-| 1 | The export's `STEP_D_` keeps the loop's bounds (`pairing.bounds()`) | `Functions/StepD.v`: `STEP_D__bounds`, `stepd_within` | **proven** |
+| 1 | A run that succeeds has passed its top-2-bit checks, so the checked words are below 2^254 | `Cert/IR.v`: `guards_sound`, `cert_guarded` | **proven** |
+| 1 | The doubling steps `STEP_D_` and `STEP_D`: the next loop state within the loop's bounds (`pairing.bounds()`, the invariant), each word in F_p the step of `pairing.relations`; `STEP_D` also checks a below 2^254 and folds a(z) into so | `Functions/StepD.v`: `STEP_D__spec`, `STEP_D_spec` | **proven** |
+| 1 | The addition step `STEP_A`: likewise, with Q, the window factors and the slope's relation λ(xQ − x) = yQ − y | `Functions/StepA.v`: `STEP_A_spec` | **proven** |
+| 1 | `QCHUNK`: Q's 8 words below 2^254, and the next Horner sum qz·z^16 + q_0 + q_1 z^2 + … + q_7 z^14 within qz's bound | `Functions/QChunk.v`: `QCHUNK_spec` | **proven** |
+| 1 | `T6`: (σ + B2, σ − B2) at z, σ(z) = z(K + B1² + z²B2(B1 + z²B2)) | `Functions/T6.v`: `T6_spec` | **proven** |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -145,9 +149,10 @@ proofs/
 │   │   ├── Term.v                 combinators and eval
 │   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees, balanced trees, sums
 │   ├── Arith/                     level 1: Constants.v, Montgomery.v, Blocks.v (the F_p blocks)
-│   ├── Cert/                      IR.v (the block IR, its checker, soundness), Decompile.v
+│   ├── Cert/                      IR.v (the block IR, its checker, soundness), Decompile.v, Zp.v (ring modulo p)
 │   ├── Pairing/Bounds.v           the generator's bounds
-│   ├── Functions/                 the export's functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v
+│   ├── Functions/                 the export's 9 functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v (STEP_D_, STEP_D),
+│   │                              StepA.v, QChunk.v, T6.v
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
 │   ├── Tests/BlocksExport.v       the blocks are the export's text

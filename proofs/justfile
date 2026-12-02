@@ -4,8 +4,10 @@ set minimum-version := '1.38.0'
 fixture := 'fixtures/multiplier'
 out := '../build/proofs'
 python := env('PYTHON', 'python3')
-# The export's key-independent functions proven so far (theories/Functions/), translated on their own.
-functions := 'BITS8,DIGIT8,TOP2,EVAL,STEP_D_'
+# The export's 9 key-independent functions (theories/Functions/), translated on their own, and the sha256 of
+# that translation without its header: the text the proofs are about. A key or generator that changes it stops `prove`.
+functions := 'BITS8,DIGIT8,TOP2,EVAL,QCHUNK,T6,STEP_D,STEP_D_,STEP_A'
+functions_sha256 := '7a28771e672f6d11940b7caea5554e368a9b8f2d515dfe95e21f06aace4d335a'
 # Definitions of the export that theories/Tests/BlocksExport.v checks against the blocks of Arith/Blocks.v.
 samples := 'n60,n63,n70,n74,n75,n76,n127,n1002,n10965'
 
@@ -25,6 +27,7 @@ prove: export
     {{ python }} tools/simpl2rocq.py ../examples/fp_mul.simpl theories/Generated/FpMul.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Verifier.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Functions.v --only {{ functions }}
+    test "$(sed '1,/^$/d' theories/Generated/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo 'the 9 functions are not the proven text' >&2; exit 1; }
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Samples.v --only {{ samples }}
     {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
     rocq makefile -f _CoqProject -o Makefile.rocq

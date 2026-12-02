@@ -408,14 +408,15 @@ Qed.
 
     [acheck] needs a checked word within 2^254 ([BTop2]); the other way, a run that succeeds has
     passed its checks.  [guards b] are the paths of the checks that run on b's input itself:
-    those of [BTop2], of [BPair]'s two halves, and of the first part of a [BComp] (a [let], or
-    [Sym.seq]'s checks). *)
+    those of [BTop2], of [BPair]'s two halves, of the first part of a [BComp] (a [let], or
+    [Sym.seq]'s checks), and of its second part after a projection (a call on a sub-tree, as
+    the steps call [TOP2]). *)
 
 Fixpoint guards (b : blk) : list (list bool) :=
   match b with
   | BTop2 q => [q]
   | BPair a c => guards a ++ guards c
-  | BComp a _ => guards a
+  | BComp a c => guards a ++ match a with BPath p => map (app p) (guards c) | _ => [] end
   | _ => []
   end.
 
@@ -430,7 +431,44 @@ Proof.
     destruct (eval w (compile b2) v) as [y|] eqn:E2; [|discriminate].
     apply Forall_app. split; [eapply IHb1 | eapply IHb2]; eassumption.
   - cbn [eval] in He. destruct (eval w (compile b1) v) as [x|] eqn:E1; [|discriminate].
-    eapply IHb1. exact E1.
+    apply Forall_app. split; [eapply IHb1; exact E1|].
+    destruct b1 as [pa| | | | | | | | |]; try apply Forall_nil.
+    cbn [compile] in E1. rewrite eval_at_path in E1.
+    destruct (get_path pa v) as [u|] eqn:Ep; [|discriminate]. cbn [eval] in E1. injection E1 as <-.
+    apply Forall_map. eapply Forall_impl; [|eapply IHb2; exact He].
+    intros q Hq X HX. apply Hq. rewrite get_path_app, Ep in HX. exact HX.
   - constructor; [|constructor]. intros X Hq HX.
     apply (top2_check_succeeds w q v X Hq HX). unfold succeeds. congruence.
+Qed.
+
+(** The input, with the words at the checked paths bounded below 2^254. *)
+Fixpoint tighten (q : list bool) (A : aval) : aval :=
+  match q, A with
+  | [], AWord h f => AWord (Z.min h (2 ^ 254 - 1)) f
+  | b :: q', APair a1 a2 => if b then APair a1 (tighten q' a2) else APair (tighten q' a1) a2
+  | _, _ => A
+  end.
+
+Lemma matches_tighten rho q : forall v A, matches rho v A -> below_254 v q -> matches rho v (tighten q A).
+Proof.
+  induction q as [|b q IH]; intros v A Hm Hb; destruct A as [h f | a1 a2 |]; cbn [tighten]; try exact Hm.
+  - destruct Hm as [X [-> [HX [HXw HXf]]]]. pose proof (Hb X eq_refl ltac:(lia)).
+    exists X. split; [reflexivity|]. split; [lia|]. split; [lia | exact HXf].
+  - destruct v; cbn [matches] in Hm |- *; try contradiction. destruct Hm as [H1 H2].
+    unfold below_254 in Hb; cbn [get_path] in Hb.
+    destruct b; split; try assumption; apply IH; assumption.
+Qed.
+
+Lemma matches_tighten_all rho qs v A :
+  matches rho v A -> Forall (below_254 v) qs -> matches rho v (fold_right tighten A qs).
+Proof. intros Hm Hq. induction Hq; cbn [fold_right]; [exact Hm | apply matches_tighten; assumption]. Qed.
+
+(** A function with checks on its input: if it succeeds, its input matches the input with the
+    checked words below 2^254, and its result is the one [acheck] gives on that input. *)
+Corollary cert_guarded rho w ir F A R v r :
+  compile ir = F -> acheck ir (fold_right tighten A (guards ir)) = Some R -> matches rho v A ->
+  eval w F v = Some r -> matches rho v (fold_right tighten A (guards ir)) /\ matches rho r R.
+Proof.
+  intros <- Hc Hm He. pose proof (matches_tighten_all rho _ v A Hm (guards_sound w ir v r He)) as Ht.
+  split; [exact Ht|]. destruct (acheck_sound rho w ir _ R v Hc Ht) as [r' [Hr' HR]]. congruence.
 Qed.

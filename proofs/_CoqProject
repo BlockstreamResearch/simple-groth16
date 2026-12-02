@@ -18,6 +18,9 @@ theories/Pairing/Bounds.v
 theories/Cert/Decompile.v
 theories/Functions/Eval.v
 theories/Functions/StepD.v
+theories/Functions/QChunk.v
+theories/Functions/T6.v
+theories/Functions/StepA.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

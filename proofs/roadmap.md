@@ -9,11 +9,11 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Next step:** M4. Start with the comparison of the checker's field expressions (`pexpr`) with a spec: a
-  normaliser of polynomials with coefficients mod p, proven sound (or `ring` over `Z` with `eqm p` and coefficients
-  compared mod p), then `theories/Pairing/Relations.v`, then the specs of `STEP_D_`'s five outputs. The remaining
-  functions need the IR's other blocks first: look at `QCHUNK`, `T6`, `STEP_A`, `STEP_D` with `decompile`, and add a
-  `blk` case for each template it fails on (`lin_const`, `normalize`, the checks, `TOP2` calls).
+- **Next step:** M4's last box, `theories/Pairing/Relations.v`: port `pairing.relations` (and `last_relation`,
+  `frob_w`, `frob_even`, `step_points`) over an abstract ring, then state that one loop step of the specs
+  (`stepd_spec`, `stepdc_spec`, `stepa_spec`, with `t6_spec` for the windows) is one iteration of `relations`' loop
+  at z: the slope's relation and the committed value's relation added to the ρ-Horner sums se and so, N, D, x, y
+  updated. That lemma is what M5's loop induction uses. All 9 functions are proven (see M4).
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -177,10 +177,15 @@ They join at M7b.
 ### M4: The 9 key-independent functions
 
 - [ ] `theories/Pairing/Relations.v`: `pairing.relations` over an abstract ring (also used by M6b).
-- [ ] `EVAL` (done in M3: `EVAL_spec`), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
-- [ ] `STEP_D`, `STEP_D_`, `STEP_A`: their IR and bounds as `STEP_D_`'s in M3 (`StepD.v`); then a step's relations added to the ρ-Horner sum, N, D, x and y updated. Each keeps
-  the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
-- [ ] A check that the 9 function texts' hashes are the proven ones.
+- [x] `EVAL` (done in M3: `EVAL_spec`), `QCHUNK` (`QCHUNK_spec`: 8 coefficients by Horner, below 2^254), `T6`
+  (`T6_spec`: σ(z) ± B2).
+- [x] `STEP_D_`, `STEP_D` (`StepD.v`), `STEP_A` (`StepA.v`): each step's outputs in F_p, by `ring` modulo p
+  (`Cert/Zp.v`): the slope's relation added to se (and the committed value's to so), N, D, x and y updated. Each
+  keeps the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
+- [x] The top-2-bit checks in the IR (`BTop2`, also under a call on a sub-tree, as the steps call `TOP2`):
+  `guards_sound`, `cert_guarded`: if a function succeeds, its checked words are below 2^254.
+- [x] A check that the 9 function texts are the proven ones: `just prove` stops unless the sha256 of their
+  translation (`Generated/Functions.v` without its header) is `functions_sha256` in the justfile.
 
 ### M5: The whole verifier, `main` first, then `export` (L3, implementation)
 
@@ -306,3 +311,13 @@ the fixture key.
 - 2026-12-02: Target reordered: simple-groth16's raw program `main` first, for the fixture key, then `export`. Its 9
   key-independent functions have the same text as the export's (checked), so M1–M4 serve both. M8 is folded into
   M5.
+- 2026-12-02: M4: `Cert/Zp.v`, `ring` modulo p (a setoid ring on `eqp`, constants compared mod p; declared inside a
+  `Section`, since a global `Add Ring` hides Z's own `ring`). `STEP_D__spec` closed: the checker's field
+  expressions are the doubling step's. `BTop2` added to the IR and to `decompile`; `guards_sound`.
+- 2026-12-02: M4: the 8 other functions translated (`functions` in the justfile). `guards` looks through a projection,
+  so the steps' `TOP2` call on the leaf's a counts; `cert_guarded`: on success the input matches the input with
+  the checked words below 2^254 (`tighten`). `QCHUNK_spec`, `T6_spec`, `STEP_D_spec`, `STEP_A_spec` closed, each
+  under 5 s; `qz`'s bound is `Pairing/Bounds.v`'s `bqz`, and QCHUNK's result is within it. Mutation tests: a wrong
+  pairing in QCHUNK's sum, a swapped (a ± z) in `STEP_D`'s so, a sign in `STEP_A`'s slope relation, and a wrong
+  factor in T6's σ each fail `ring`; a tighter qz bound fails the bound check. The function text's sha256 is
+  pinned. `just prove` 13 s. M4 left: `Pairing/Relations.v`.

@@ -4,6 +4,8 @@ set minimum-version := '1.38.0'
 fixture := 'fixtures/multiplier'
 out := '../build/proofs'
 python := env('PYTHON', 'python3')
+# The export's key-independent functions proven so far (theories/Functions/), translated on their own.
+functions := 'BITS8,DIGIT8,TOP2'
 
 # List the recipes.
 default:
@@ -20,6 +22,7 @@ export:
 prove: export
     {{ python }} tools/simpl2rocq.py ../examples/fp_mul.simpl theories/Generated/FpMul.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Verifier.v
+    {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Functions.v --only {{ functions }}
     {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
     rocq makefile -f _CoqProject -o Makefile.rocq
     make -f Makefile.rocq -j theories/Check.vo

@@ -58,6 +58,8 @@ never from its code.
 | Level | Statement | Where | Status |
 | --- | --- | --- | --- |
 | 0 | The model: what each Simplicity combinator, jet and SHA-256 context does | `Simplicity/` | definitions, tested (below) |
+| 0 | The generator's patterns: paths, sub-words and bits, checks, case trees on a digit | `Simplicity/Layout.v` | **proven** |
+| 0 | The export's `BITS8`, `DIGIT8` (a byte as bits, as a nested sum), `select_const` on it, and `TOP2` (six words below 2^254) | `Functions/Words.v`: `BITS8_eval`, `DIGIT8_eval`, `eval_select`, `TOP2_correct` | **proven** |
 | 1 | The CRT-Montgomery reduction is exact for every product below `CRT_MAX`, and gives S·R⁻¹ in F_p | `Arith/Montgomery.v`: `reduce_exact`, `reduce_mod_p`, `reduce_bound` | **proven** |
 | 1 | Pilot: simple-groth16's `fp_mul.simpl` accepts exactly the right witnesses (below) | `Examples/FpMulCorrect.v`: `fp_mul_correct` | **proven** |
 | 1 | The other field operations the generator emits: sums of products, subtraction, range checks | | next |
@@ -136,13 +138,15 @@ proofs/
 │   │   ├── Value.v                values, and words of 2^k bits
 │   │   ├── Sha256.v               SHA-256, and the jets' hashing context
 │   │   ├── Jets.v                 what each jet computes
-│   │   └── Term.v                 combinators and eval
+│   │   ├── Term.v                 combinators and eval
+│   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees
 │   ├── Arith/                     level 1: Constants.v, Montgomery.v
+│   ├── Functions/Words.v          the export's BITS8, DIGIT8 and TOP2
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
 │   ├── Run/RunVerifier.v          the deployed verifier, run (just prove-run)
 │   ├── Check.v                    the results, and what they rest on
-│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Witness.v
+│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Witness.v
 └── tools/                         export.py, simpl2rocq.py, wit2rocq.py, gen_tests.py
 ```
 

@@ -4,10 +4,13 @@ theories/Simplicity/Value.v
 theories/Simplicity/Sha256.v
 theories/Simplicity/Jets.v
 theories/Simplicity/Term.v
+theories/Simplicity/Layout.v
 theories/Arith/Constants.v
 theories/Arith/Montgomery.v
 theories/Generated/FpMul.v
 theories/Examples/FpMulCorrect.v
+theories/Generated/Functions.v
+theories/Functions/Words.v
 theories/Tests/Sha256Tests.v
 theories/Check.v
 theories/Generated/Verifier.v

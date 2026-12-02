@@ -6,7 +6,7 @@ level below, never from its code.
 
 ## Resume here
 
-- **Where:** this folder, on branch `feat/rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
+- **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Next step:** the first unticked box below.
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
@@ -71,7 +71,7 @@ They join at M7b.
 
 ### M0: Baseline in simple-groth16
 
-- [x] Branch `feat/rocq-proofs` from `origin/main` (`3a91959`). Copy `proofs/` from simplicityhl-simple-groth16
+- [x] Branch `rocq-proofs` from `origin/main` (`3a91959`). Copy `proofs/` from simplicityhl-simple-groth16
   (`feat/rocq-proofs`, `9feb3ee`), and the fixture from its `origin/main`.
 - [x] `tools/export.py`: the closed export and its witness, copied from simplicityhl-simple-groth16's `tools/groth16.py`.
   It is byte-exact: on the old fixture key it gives the text whose sha256 the earlier plan records (`24e4c978…`).
@@ -86,15 +86,26 @@ They join at M7b.
   know `rocq makefile --no-rocq-package-warning`, so the justfile leaves it out.
 - [x] `just prove` prints "Closed under the global context" for `reduce_exact`, `reduce_mod_p` and `fp_mul_correct`
   (about 14 s from clean, the translation included).
-- [ ] `just prove-run` accepts the fixture witness, and on the 11 cases whose binding holds agrees with arkworks.
+- [x] `just prove-run` accepts the fixture witness, and on the 11 cases whose binding holds agrees with arkworks
+  (`fixture_accepted`, `cases_agree`; 9 min 56 s: `Verifier.v` compiles in about 2 min, the runs take the rest).
 
 ### M1: Simplicity plumbing (L0)
 
-- [ ] `theories/Simplicity/Layout.v`: `proj` paths over `balanced` trees; a wide constant equals its tree of words
-  (`words_const`); `let` = `comp (pair packed iden) body`, `scope`, `with_env`, `call`, `seq`, `checks`, `consts`.
-- [ ] `select_const`: the case tree on a digit's bits returns `leaves[d]`.
-- [ ] `BITS8` and `DIGIT8`: a byte becomes its bits, and its value as a nested sum.
-- [ ] `TOP2`: it succeeds exactly when the 6 words are below 2^254.
+- [x] `theories/Simplicity/Layout.v`: paths (`get_path`, `at_path`, `eval_at_path`, `get_path_app`); a sub-word, and
+  a wide constant as its tree of words (`get_path_word`); bits (`get_path_bit`, `eval_bit`); `checks`
+  (`eval_checks`, over `pairs`) and `seq` (`eval_seq`). `let`, `scope`, `with_env` and `call` are plain
+  `comp`/`pair`, which `cbn [eval]` takes apart: they need no lemma.
+- [ ] `balanced` trees in general (`dsl.balanced`, `balanced_paths`). Deferred to M4, where the environments are deep:
+  M1's inputs are small enough to write out.
+- [x] `select_const`: `eval_ctree` (a case tree of depth k on the nested sum reaches `leaf d`) and `eval_select`
+  (on `DIGIT8` of the byte at a path). That a given table's term *is* `ctree 8 leaf 0` is checked where the table is
+  used (M5).
+- [x] `BITS8` and `DIGIT8` (`theories/Functions/Words.v`: `BITS8_eval`, `DIGIT8_eval`): a byte becomes its bits, and
+  its value as a nested sum.
+- [x] `TOP2` (`TOP2_correct`): it succeeds exactly when the 6 words are below 2^254.
+- [x] `tools/simpl2rocq.py --only`: the proven functions are translated from the export on their own
+  (`Generated/Functions.v`, 21 definitions), so `just prove` does not compile `Verifier.v`. The justfile's `functions`
+  lists them; M5 links each to the export by `Verifier.X = Functions.X` (`reflexivity`).
 
 ### M2: F_p blocks (L1)
 
@@ -212,4 +223,8 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
 ## Log
 
 - 2026-12-02: M0 started. The export, its witness and the cases translate (10,975 definitions).
-- 2026-12-02: With Rocq 9.0.1 (opam), `just prove` is green: the three theorems are closed.
+- 2026-12-02: With Rocq 9.0.1 (opam), `just prove` is green: the three theorems are closed. `just prove-run` is
+  green on the new fixture (export `6ef8d4f5…`). **M0 done.**
+- 2026-12-02: M1: `Layout.v`, and `BITS8`, `DIGIT8`, `TOP2` and `select_const` proven, closed (`just prove` 11 s).
+  Mutation test: changing one `take` to `drop` in `TOP2`'s generated text makes `Words.v` fail (`Not convertible`).
+  Left open: general `balanced` trees (moved to M4). **M1 done** but for that box.

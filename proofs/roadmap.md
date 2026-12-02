@@ -8,7 +8,7 @@ level below, never from its code.
 
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
-- **Next step:** the first unticked box below.
+- **Next step:** the first unticked box below: M3's `theories/Cert/IR.v` (the design is in M3's boxes).
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -129,19 +129,33 @@ They join at M7b.
 
 ### M3: Certificate spike, then the checker (decision gate)
 
-- [ ] `tools/cert.py`: `CertSym(ClosedSym)` with hooks on `Fp`, writing each definition's block trace (kind, paths,
-  constants, the bounds `Sym.check` receives).
-- [ ] `theories/Cert/`: a block IR, `compile : IR -> term` (the templates of `sym.py`, `fp.py`, `curve.py` only), and
-  `check : IR -> term -> bool` with `check ir t = true -> spec_of ir t`.
-- [ ] Spike on `EVAL`, then on `STEP_D_`.
-- [ ] Gate: each lemma is automatic, `STEP_D_` checks in about 2 minutes or less, and a new block kind costs one
-  lemma and one checker case. If not, `cert.py` writes Ltac scripts over the M2 lemmas instead. Record the decision
-  under **Log**.
+- [x] Spike on `EVAL`, by hand over the M2 lemmas (`Functions/Eval.v`, `EVAL_spec`, closed, 1.6 s).
+- [x] Look at `STEP_D_`: about 20 blocks of `fp.py` inside four `let`s (`comp (pair X iden) body`, from
+  `Fp.let`/`scope`), operands at paths up to 9 deep, bounds from the `b` dict (`sample_bounds`).
+- [x] Gate decided: a reflective checker over a block IR (see **Log**, 2026-12-02). The Ltac fallback is dropped.
+- [ ] `theories/Cert/IR.v`: the IR and `compile : blk -> term`.
+  - Abstract values: `aval := AWord (hi : Z) (f : pexpr) | APair aval aval | AUnit`, where `pexpr` is a ring
+    expression over the input's field elements (`PVar n | PConst c | PAdd | PMul | PNeg`).
+  - Blocks `blk`: `BPath p`, `BPair a b`, `BLet a body` (compiles to `Comp (Pair a Iden) body`), `BConst c`
+    (`kw c`), `BRd leaves` (`reduce_dot_t` of the balanced `Pair` of the operands), `BAdd`, `BNeg a c`,
+    `BMulConst a c`, `BLin xs`, `BNorm`, and the checks (`zero_check_t`, `lt_const_t`, `top2_check`). Function
+    calls (`BCall`) come with M4.
+- [ ] `acheck : blk -> aval -> option aval`: the bounds and the preconditions of each block (products below
+  `CRT_MAX`, sums below `p_s`, the constants' conditions), computed by `vm_compute`.
+- [ ] Soundness, by induction on `blk`, one case per block from its M2 lemma: if `acheck b A = Some R` and the
+  input value matches `A` (each word within its bound, its field element the `pexpr` under the valuation), then
+  `eval w (compile b) v` is a value that matches `R`. Stated for any input, so the kernel never evaluates the
+  program on a concrete one (the trap `eval_tree2` in `Eval.v` avoids).
+- [ ] `tools/cert.py`: `CertSym(ClosedSym)` with hooks on `Fp`, writing each function's `blk` in Rocq syntax, and
+  the input's `aval` from the `b` dict. (Alternative to weigh first: a Rocq `decompile : term -> option blk` that
+  recognises the templates, which would make `cert.py` unnecessary.)
+- [ ] Redo `EVAL` through the checker (should be a few lines), then `STEP_D_`: `compile ir = STEP_D_` by
+  conversion, `acheck` by `vm_compute` in about 2 minutes or less.
 
 ### M4: The 9 key-independent functions
 
 - [ ] `theories/Pairing/Relations.v`: `pairing.relations` over an abstract ring (also used by M6b).
-- [ ] `EVAL` (a(t) for a in F_p6, by Horner), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
+- [ ] `EVAL` (done by hand in M3: `EVAL_spec`), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
 - [ ] `STEP_D`, `STEP_D_`, `STEP_A`: a step's relations added to the ρ-Horner sum, N, D, x and y updated. Each keeps
   the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
 - [ ] A check that the 9 function texts' hashes are the proven ones.
@@ -244,3 +258,11 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   wrong (it is −3/2, not 1), which the check caught. Balanced trees done here, which closes M1. **M2 done.**
   For M3: the blocks need the operand terms and constants; a certificate has to record them per block (the
   Montgomery constants can be recovered from the `fe_multiply` constant, c = k C1⁻¹ mod p_s).
+- 2026-12-02: M3 spike. `EVAL` is by conversion a template of the M2 blocks (`EVAL_blocks`), and `EVAL_spec` is
+  closed: on six words below 2^254 and t^2 within `KB`, a word within `EVAL_HI` (= the generator's `eval_hi`,
+  about 1.83 p) whose field element is a(t). About 120 lines, mostly generic. One trap: proving the operand tree's
+  value on the concrete input made the kernel evaluate the Horner steps at `Qed` (over 100 s); stated for any
+  input (`eval_tree2`), it checks at once. `STEP_D_` (looked at, not proven) has about 20 blocks in four `let`s.
+  **Gate decision: a reflective checker.** By hand, each of the 9 functions and M5's glue (thousands of blocks)
+  would cost a proof like `EVAL`'s, and generated Ltac would meet the same kernel trap. A checker proven once
+  for any input, run by `vm_compute`, avoids both; each block kind is one soundness case from its M2 lemma.

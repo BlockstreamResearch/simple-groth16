@@ -12,18 +12,13 @@
 
 From Stdlib Require Import ZArith List Lia.
 From Groth16 Require Import Simplicity.Value Simplicity.Jets Simplicity.Term Simplicity.Layout.
-From Groth16 Require Import Arith.Constants Arith.Montgomery Arith.Blocks Cert.IR Generated.Functions.
+From Groth16 Require Import Arith.Constants Arith.Montgomery Arith.Blocks Cert.IR Pairing.Bounds.
+From Groth16 Require Import Generated.Functions.
 Import ListNotations.
 Open Scope Z_scope.
 
-(** [pairing.py]'s bounds: a committed word, and a value carried through the loop. *)
-Definition F_HI : Z := 2 ^ 254 - 1.
-Definition KB : Z := 130 * p / 100.
 (** The Montgomery one, R mod p. *)
 Definition ONE : Z := 0x0e0a77c19a07df2f666ea36f7879462c0a78eb28f5c70b3dd35d438cc58f09cc.
-
-Lemma KB_word : 0 <= KB < 2 ^ 256.
-Proof. split; vm_compute; congruence. Qed.
 
 (** ** The IR *)
 

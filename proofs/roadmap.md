@@ -8,7 +8,11 @@ level below, never from its code.
 
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
-- **Next step:** the first unticked box below: M3's `theories/Cert/IR.v` (the design is in M3's boxes).
+- **Next step:** M4. Start with the comparison of the checker's field expressions (`pexpr`) with a spec: a
+  normaliser of polynomials with coefficients mod p, proven sound (or `ring` over `Z` with `eqm p` and coefficients
+  compared mod p), then `theories/Pairing/Relations.v`, then the specs of `STEP_D_`'s five outputs. The remaining
+  functions need the IR's other blocks first: look at `QCHUNK`, `T6`, `STEP_A`, `STEP_D` with `decompile`, and add a
+  `blk` case for each template it fails on (`lin_const`, `normalize`, the checks, `TOP2` calls).
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -147,19 +151,20 @@ They join at M7b.
   input value matches `A` (each word within its bound, its field element the `pexpr` under the valuation), then
   `eval w (compile b) v` is a value that matches `R`. Stated for any input, so the kernel never evaluates the
   program on a concrete one (the trap `eval_tree2` in `Eval.v` avoids).
-- [ ] `tools/cert.py`: `CertSym(ClosedSym)` with hooks on `Fp`, writing each function's `blk` in Rocq syntax, and
-  the input's `aval` from the `b` dict. (Alternative to weigh first: a Rocq `decompile : term -> option blk` that
-  recognises the templates, which would make `cert.py` unnecessary.)
+- [x] Instead of `tools/cert.py`: `Cert/Decompile.v`, `decompile : term -> option blk`, which reads the templates back
+  from the term. It is not trusted (`compile ir = F` is checked by conversion), and needs no hooks in the generator.
 - [x] Redo `EVAL` through the checker: `Functions/Eval.v`, same statement, the hand proof removed (0.8 s).
-- [ ] `STEP_D_`: `compile ir = STEP_D_` by conversion, `acheck` by `vm_compute` in about 2 minutes or less. Needs
-  `BComp` (sequencing: `let` is `BComp (BPair a (BPath [])) body`, and `drop` restructures the environment), and the
-  input's bounds from the `b` dict.
+- [x] `STEP_D_` (`Functions/StepD.v`): `decompile` reads it, `compile ir = STEP_D_` by conversion, `acheck` on the
+  loop's bounds (`Pairing/Bounds.v`, the generator's `pairing.bounds()`) in 0.1 s, and the five output bounds are
+  within the input bounds (`stepd_within`): the step keeps the loop's invariant. `BLet` became `BComp`.
+- [x] Gate met: the function lemmas are automatic (IR by `decompile`, check by `vm_compute`), `STEP_D_` checks in
+  under a second, and a block kind is one `blk` case, one `acheck` case and one soundness case. **M3 done.**
 
 ### M4: The 9 key-independent functions
 
 - [ ] `theories/Pairing/Relations.v`: `pairing.relations` over an abstract ring (also used by M6b).
-- [ ] `EVAL` (done by hand in M3: `EVAL_spec`), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
-- [ ] `STEP_D`, `STEP_D_`, `STEP_A`: a step's relations added to the ρ-Horner sum, N, D, x and y updated. Each keeps
+- [ ] `EVAL` (done in M3: `EVAL_spec`), `QCHUNK` (8 coefficients by Horner, below 2^254), `T6` (σ(z) ± B2).
+- [ ] `STEP_D`, `STEP_D_`, `STEP_A`: their IR and bounds as `STEP_D_`'s in M3 (`StepD.v`); then a step's relations added to the ρ-Horner sum, N, D, x and y updated. Each keeps
   the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
 - [ ] A check that the 9 function texts' hashes are the proven ones.
 
@@ -274,3 +279,7 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   EVAL`; a t^2 bound of 2^256 makes `acheck` return `None` (the CRT bound). Two traps met: Rocq picked the value,
   not the abstract value, as `matches`' decreasing argument (fixed with `{struct A}`); a plain `cbn` on the checker's
   output or `repeat split` on its input hangs (use `cbn [eval_out matches]`, split only conjunctions).
+- 2026-12-02: M3: `Cert/Decompile.v` reads `EVAL` and `STEP_D_` back as blocks. `STEP_D_`: the IR checks in 0.1 s
+  on `pairing.bounds()`, and its outputs (N, D, se, x, y) are within the bounds again. N, D and y equal the
+  generator's `_out` bounds exactly; se and x are lower, since `_out` is the maximum over all step kinds. `just prove`
+  takes 16 s. **M3 done.** The gate is met; the Ltac fallback is not needed.

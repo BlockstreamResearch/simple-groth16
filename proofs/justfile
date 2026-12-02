@@ -5,7 +5,7 @@ fixture := 'fixtures/multiplier'
 out := '../build/proofs'
 python := env('PYTHON', 'python3')
 # The export's key-independent functions proven so far (theories/Functions/), translated on their own.
-functions := 'BITS8,DIGIT8,TOP2,EVAL'
+functions := 'BITS8,DIGIT8,TOP2,EVAL,STEP_D_'
 # Definitions of the export that theories/Tests/BlocksExport.v checks against the blocks of Arith/Blocks.v.
 samples := 'n60,n63,n70,n74,n75,n76,n127,n1002,n10965'
 

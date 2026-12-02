@@ -6,7 +6,8 @@
     level-0 assumptions, see [README.md]). *)
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
-From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR.
+From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
+  Functions.StepD.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -30,6 +31,9 @@ Goal True. Proof. idtac "acheck_sound (level 1): the block IR's checker is sound
 Print Assumptions acheck_sound.
 Goal True. Proof. idtac "EVAL_spec (level 1): EVAL returns a word within EVAL_HI whose field element is a(t), by Horner". Abort.
 Print Assumptions EVAL_spec.
+Goal True. Proof. idtac "STEP_D__bounds, stepd_within (level 1): STEP_D_ keeps the loop's bounds". Abort.
+Print Assumptions STEP_D__bounds.
+Print Assumptions stepd_within.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

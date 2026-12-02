@@ -76,7 +76,7 @@ Inductive blk : Type :=
 | BPath (p : list bool)            (** the input's component at p *)
 | BPair (a b : blk)
 | BUnit
-| BLet (a body : blk)              (** body on (a, input) *)
+| BComp (a b : blk)                (** b on a's result; a [let] is [BComp (BPair a (BPath [])) body] *)
 | BConst (c : Z)                   (** a word constant *)
 | BAdd (a b : blk)                 (** [Fp.add] *)
 | BNeg (a : blk) (c : Z)           (** [Fp.neg]: c - a, c a multiple of p *)
@@ -88,7 +88,7 @@ Fixpoint compile (b : blk) : term :=
   | BPath p => at_path p Iden
   | BPair a b => Pair (compile a) (compile b)
   | BUnit => Unit
-  | BLet a body => Comp (Pair (compile a) Iden) (compile body)
+  | BComp a b => Comp (compile a) (compile b)
   | BConst c => kw c
   | BAdd a b => add_t (compile a) (compile b)
   | BNeg a c => neg_t (compile a) c
@@ -132,7 +132,7 @@ Fixpoint acheck (b : blk) (A : aval) : option aval :=
   | BPair a b =>
       match acheck a A, acheck b A with Some x, Some y => Some (APair x y) | _, _ => None end
   | BUnit => Some AUnit
-  | BLet a body => match acheck a A with Some x => acheck body (APair x A) | None => None end
+  | BComp a b => match acheck a A with Some x => acheck b x | None => None end
   | BConst c => if (0 <=? c) && (c <? 2 ^ 256) then Some (AWord c (PConst (fe c))) else None
   | BAdd a b =>
       match acheck a A, acheck b A with
@@ -282,7 +282,7 @@ Theorem acheck_sound rho w b : forall A R v,
   exists r, eval w (compile b) v = Some r /\ matches rho r R.
 Proof.
   pose proof p_bounds. pose proof p_s_bounds. pose proof p_lt_ps.
-  induction b as [q | a IHa b IHb | | a IHa body IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs];
+  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs];
     intros A R v Hc Hm; cbn [acheck compile] in *.
   - destruct (matches_path rho q v A R Hm Hc) as [x [Hx HR]].
     exists x. rewrite eval_at_path, Hx. split; [reflexivity | exact HR].
@@ -293,7 +293,7 @@ Proof.
   - injection Hc as <-. exists VUnit. split; reflexivity.
   - destruct (acheck a A) as [X|] eqn:Ea; [|discriminate].
     destruct (IHa A X v Ea Hm) as [x [Hx HX]].
-    destruct (IHb (APair X A) R (VPair x v) Hc (conj HX Hm)) as [r [Hr HR]].
+    destruct (IHb X R x Hc HX) as [r [Hr HR]].
     exists r. cbn [eval]. rewrite Hx. split; [exact Hr | exact HR].
   - destruct ((0 <=? c) && (c <? 2 ^ 256)) eqn:E; [|discriminate]. injection Hc as <-.
     apply andb_true_iff in E. destruct E as [E1 E2]. apply Z.leb_le in E1. apply Z.ltb_lt in E2.
@@ -344,3 +344,17 @@ Proof.
     exists (encode 8 S). split; [exact HR|]. exists S. unfold mword.
     split; [reflexivity | split; [lia | split; [lia | rewrite HRf; exact Hf]]].
 Qed.
+
+(** A function's lemma: its IR, checked on an abstract input. *)
+Corollary cert_sound rho w ir F A R v :
+  compile ir = F -> acheck ir A = Some R -> matches rho v A ->
+  exists r, eval w F v = Some r /\ matches rho r R.
+Proof. intros <-. apply acheck_sound. Qed.
+
+(** The bounds of an abstract value's words, in order. *)
+Fixpoint his (A : aval) : list Z :=
+  match A with AWord h _ => [h] | APair a b => his a ++ his b | AUnit => [] end.
+
+(** n words with the given bounds, the variables v0, v0 + 1, ..., packed as [dsl.words] packs them. *)
+Definition ws (hs : list Z) (v0 : nat) : aval :=
+  balanced APair AUnit (map (fun ih => AWord (snd ih) (PVar (v0 + fst ih)%nat)) (combine (seq 0 (length hs)) hs)).

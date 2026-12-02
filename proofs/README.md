@@ -63,6 +63,9 @@ never from its code.
 | 1 | The CRT-Montgomery reduction is exact for every product below `CRT_MAX`, and gives S·R⁻¹ in F_p | `Arith/Montgomery.v`: `reduce_exact`, `reduce_mod_p`, `reduce_bound` | **proven** |
 | 1 | Pilot: simple-groth16's `fp_mul.simpl` accepts exactly the right witnesses (below) | `Examples/FpMulCorrect.v`: `fp_mul_correct` | **proven** |
 | 1 | Every F_p block the Groth16 export uses (`mul`, `reduce_dot`, `mul_const`, `lin_const`, `add`, `neg`, `sub`, and curve.py's zero, equality and range checks): its word, its bound, its value in F_p | `Arith/Blocks.v`; `Tests/BlocksExport.v` checks they are the export's text | **proven** |
+| 1 | The checker of the block IR is sound, for every input; a function is its IR, read back by `decompile` and checked by conversion | `Cert/IR.v`: `acheck_sound`; `Cert/Decompile.v` | **proven** |
+| 1 | The export's `EVAL`: on six words below 2^254 and t^2 within `KB`, a word within `EVAL_HI` whose field element is a(t) | `Functions/Eval.v`: `EVAL_spec` | **proven** |
+| 1 | The export's `STEP_D_` keeps the loop's bounds (`pairing.bounds()`) | `Functions/StepD.v`: `STEP_D__bounds`, `stepd_within` | **proven** |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -142,7 +145,9 @@ proofs/
 │   │   ├── Term.v                 combinators and eval
 │   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees, balanced trees, sums
 │   ├── Arith/                     level 1: Constants.v, Montgomery.v, Blocks.v (the F_p blocks)
-│   ├── Functions/Words.v          the export's BITS8, DIGIT8 and TOP2
+│   ├── Cert/                      IR.v (the block IR, its checker, soundness), Decompile.v
+│   ├── Pairing/Bounds.v           the generator's bounds
+│   ├── Functions/                 the export's functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
 │   ├── Tests/BlocksExport.v       the blocks are the export's text

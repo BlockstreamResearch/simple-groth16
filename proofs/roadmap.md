@@ -8,6 +8,7 @@ level below, never from its code.
 
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
+- **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
 - **Next step:** M4. Start with the comparison of the checker's field expressions (`pexpr`) with a spec: a
   normaliser of polynomials with coefficients mod p, proven sound (or `ring` over `Z` with `eqm p` and coefficients
   compared mod p), then `theories/Pairing/Relations.v`, then the specs of `STEP_D_`'s five outputs. The remaining
@@ -21,20 +22,33 @@ level below, never from its code.
 
 ## Target
 
-The program is `export : (main, hints) -> 1`: the closed Groth16 verifier that simplicityhl-simple-groth16 imports as
-`extern fn groth16_verify`, written by `tools/export.py` from `fixtures/multiplier/verification_key.json`.
+Two programs, in this order:
+
+1. **`main`, first:** simple-groth16's raw Simplicity verifier, `main = comp w_in body`, with the proof and the
+   hints in its 90 witness nodes and the Merkle binding of the public input to the transaction. It is written by
+   `../tools/groth16_snarkjs.py program fixtures/multiplier/verification_key.json --values 1`, and its witness by
+   `... witness <vk> proof.json public.json --leaves leaves.json` from the same fixture. (simple-groth16's
+   committed `examples/multiplier/verifier.simpl.gz` is the same generator on another key, `d3bca9ad…`.)
+2. **`export`, right after:** `export : (main, hints) -> 1`, the closed Groth16 verifier that
+   simplicityhl-simple-groth16 imports as `extern fn groth16_verify`, written by `tools/export.py` from the same
+   key. The body is the same: the key-independent functions have the same text in both, and `ClosedSym` changes
+   only how the inputs arrive (the argument instead of witness nodes). So its proof reuses `main`'s.
 
 | | |
 |---|---|
 | simple-groth16 revision | `3a91959fad4e6f8d0a879cf1f8672bf4880b4575` |
 | fixture key (sha256 of `verification_key.json`) | `0bb99ba0fa39c895dad2e6b5de26be5e4ebf4a6a450784358954c4036e72192b` |
+| `main` text (sha256), 2,758,123 bytes | `697246bc97c0c264169c96db0ad818a9459ffb8059cb1a9219f0cc13ba28e09f` |
+| `main` definitions | 11,074, of which 8,910 are constants (`k…`) and 90 are witness nodes |
 | export text (sha256), 2,760,958 bytes | `6ef8d4f5ae8904b39b7db1c8e9d6a06f094811864ab86d952b822a87c9147e16` |
-| definitions | 10,975, of which 8,908 are constants (`k…`) |
-| key-independent functions (same text for every key) | `BITS8 DIGIT8 TOP2 EVAL QCHUNK T6 STEP_D STEP_D_ STEP_A` |
+| export definitions | 10,975, of which 8,908 are constants (`k…`) |
+| key-independent functions (same text for every key, and in both programs) | `BITS8 DIGIT8 TOP2 EVAL QCHUNK T6 STEP_D STEP_D_ STEP_A` |
 
-The final theorem, split in two:
+The final theorems, each split in two:
 
 ```
+main_sound      : eval w main tt = Some tt ->
+                    RelationsHold ∨ BadChallenge(ρ) ∨ BadChallenge(z)       (π and x from the witness w)
 export_sound    : eval export (main, hints) = Some tt ->
                     RelationsHold ∨ BadChallenge(ρ) ∨ BadChallenge(z)
 relations_sound : RelationsHold -> Groth16Verify vk x π      (modulo the labelled axioms below)
@@ -64,12 +78,12 @@ They join at M7b.
 | M2 | F_p block library + the `fp_*` pilots | L1 | I | M1 | 2–3 |
 | M3 | Certificate spike, then the checker (decision gate) | L1 | I | M2 | 1–2 |
 | M4 | The 9 key-independent functions | L2–L3 | I | M3, `relations` | 3–5 |
-| M5 | The whole export: implementation theorem | L3 | I | M4 | 3–5 |
+| M5 | The whole verifier: `main` first, then `export` | L3 | I | M4 | 3–5 |
 | M6a | Field and curve algebra | L2 | S | M0 | 3–5 |
 | M6b | Pairing-check algebra: relations ⇒ pairing equation | L3 | S | M6a | 4–8 |
 | M7a | Groth16 spec + per-key constants checker | L4 | S | M6a | 2–3 |
 | M7b | Wrapper, CMR, pruning, final theorem | L4 | – | M5, M6b, M7a | 2–3 |
-| M8 | (later) simple-groth16's standalone verifier | L4 | – | M1–M6b | 1–2 |
+| M8 | (moved into M5: `main` is now the first target) | – | – | – | – |
 
 ## Milestones
 
@@ -168,15 +182,21 @@ They join at M7b.
   the loop-bound invariant `b` (`pairing.bounds()`, a fixed point of the steps).
 - [ ] A check that the 9 function texts' hashes are the proven ones.
 
-### M5: The whole export (L3, implementation)
+### M5: The whole verifier, `main` first, then `export` (L3, implementation)
 
+The boxes below are proven on `main` first, then carried to `export`.
+
+- [ ] `main`: `just prove` writes and translates it (as `export.py` does the export); the 90 witness nodes, each used
+  once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
+  binding (`binding.root_check`).
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D.
 - [ ] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`).
 - [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
 - [ ] The range checks a_i < r.
-- [ ] `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words are below 2^254,
-  Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and z = SHA256(ρ, Q).
+- [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
+  are below 2^254, Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and
+  z = SHA256(ρ, Q).
 
 ### M6a: Field and curve algebra (L2)
 
@@ -231,10 +251,10 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
 - [ ] The wrapper's binding (`sha256_node`, `public_signal`), and the final theorem: the contract spends ⇒
   Groth16Verify(vk, x, π) ∧ x = H(sighash, c), or a bad challenge.
 
-### M8 (later): the standalone verifier
+### M8: moved into M5
 
-- [ ] simple-groth16's own program (`examples/multiplier/verifier.simpl.gz`): its 90 witness nodes and the Merkle
-  binding (`binding.root_check`), on M1–M6b.
+`main` (simple-groth16's own program, with its witness nodes and Merkle binding) is now M5's first target, for
+the fixture key.
 
 ## Trusted base and labelled axioms
 
@@ -283,3 +303,6 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   on `pairing.bounds()`, and its outputs (N, D, se, x, y) are within the bounds again. N, D and y equal the
   generator's `_out` bounds exactly; se and x are lower, since `_out` is the maximum over all step kinds. `just prove`
   takes 16 s. **M3 done.** The gate is met; the Ltac fallback is not needed.
+- 2026-12-02: Target reordered: simple-groth16's raw program `main` first, for the fixture key, then `export`. Its 9
+  key-independent functions have the same text as the export's (checked), so M1–M4 serve both. M8 is folded into
+  M5.

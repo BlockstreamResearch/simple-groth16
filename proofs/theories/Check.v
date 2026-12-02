@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -53,6 +53,11 @@ Print Assumptions stepa_step.
 Goal True. Proof. idtac "main_loop_term, main_loop_kinds (main): main's loop is its 88 steps in order, step k of kind STEPS[k], committing as COMMIT[k]". Abort.
 Print Assumptions main_loop_term.
 Print Assumptions main_loop_kinds.
+Goal True. Proof. idtac "body_d_, body_dc, body_am, body_ap (main): a shared step body that succeeds is its step function on its part of the state, the transcript absorbing the leaf, and the rest kept". Abort.
+Print Assumptions body_d_.
+Print Assumptions body_dc.
+Print Assumptions body_am.
+Print Assumptions body_ap.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

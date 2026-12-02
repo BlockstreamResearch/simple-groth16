@@ -6,6 +6,7 @@ into Rocq definitions over the model in theories/Simplicity/Term.v.
 
 With --only, the module has only the named definitions and the ones they use: the same text, translated
 the same way, so a proof about it is about those definitions of the program (without compiling all of it).
+A definition the translation refuses (below) stops it only if the module has it.
 
 Each line `name := expr` (optionally `: type`) becomes `Definition name : term := ...`, in an order
 where every name is defined before it is used.  The translation is one-to-one on the constructs the
@@ -128,9 +129,9 @@ def parse(tokens: list[str], pos: int, names: set[str], uses: set[str], this: st
     raise Refused(f'unknown or unsupported: {tok}')
 
 
-def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]]]:
+def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]], dict[str, str]]:
     """(the definitions in an order where each name comes after the names it uses, name -> Rocq text,
-    name -> the names it uses)."""
+    name -> the names it uses, name -> why its expression is refused)."""
     lines = []
     for n, line in enumerate(text.splitlines(), 1):
         line = line.split('--', 1)[0].strip()
@@ -143,6 +144,7 @@ def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]]
     names = {name for _, name, _ in lines}
     defs: dict[str, str] = {}
     deps: dict[str, set[str]] = {}
+    refused: dict[str, str] = {}
     for n, name, expr in lines:
         if not NAME.match(name) or name in RESERVED:
             raise Refused(f'line {n}: {name!r} cannot be a Rocq name')
@@ -153,7 +155,9 @@ def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]]
         try:
             body, end = parse(tokens, 0, names, uses, name)
         except Refused as e:
-            raise Refused(f'line {n} ({name}): {e}') from None
+            refused[name] = f'line {n} ({name}): {e}'  # an error only if the module has this definition
+            defs[name], deps[name] = '', set()
+            continue
         if end != len(tokens):
             raise Refused(f'line {n} ({name}): text after the expression')
         defs[name], deps[name] = body, uses
@@ -176,7 +180,7 @@ def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]]
             elif not state.get(nxt):
                 state[nxt] = 1
                 stack.append((nxt, iter(sorted(deps[nxt]))))
-    return order, defs, deps
+    return order, defs, deps, refused
 
 
 def main(argv: list[str]) -> None:
@@ -190,7 +194,7 @@ def main(argv: list[str]) -> None:
     with open(src, 'rb') as f:
         raw = f.read()
     try:
-        order, defs, deps = translate(raw.decode())
+        order, defs, deps, refused = translate(raw.decode())
         if only is not None:
             missing = [n for n in only if n not in defs]
             if missing:
@@ -202,6 +206,10 @@ def main(argv: list[str]) -> None:
                     keep.add(n)
                     todo.extend(deps[n])
             order = [n for n in order if n in keep]
+        kept = set(order)
+        for n, why in refused.items():  # the first by line
+            if n in kept:
+                raise Refused(why)
     except Refused as e:
         sys.exit(f'simpl2rocq.py: {src}: {e}')
     lines = [

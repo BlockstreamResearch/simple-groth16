@@ -12,6 +12,7 @@ theories/Generated/FpMul.v
 theories/Examples/FpMulCorrect.v
 theories/Generated/Functions.v
 theories/Functions/Words.v
+theories/Functions/Eval.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

@@ -1,0 +1,35 @@
+set minimum-version := '1.38.0'
+
+# The program the proofs are about: the closed export of the fixture's key, and its witness (not committed).
+fixture := 'fixtures/multiplier'
+out := '../build/proofs'
+python := env('PYTHON', 'python3')
+
+# List the recipes.
+default:
+    @just --list
+
+# Write the closed export and the fixture's witness into build/proofs.
+export:
+    mkdir -p {{ out }}
+    {{ python }} tools/export.py program {{ fixture }}/verification_key.json {{ out }}/groth16_verifier.simpl
+    {{ python }} tools/export.py witness {{ fixture }} {{ out }}/groth16.wit
+
+# The translators keep an unchanged file in theories/Generated, so only what changed is rebuilt.
+# Build every proof, and print what each main theorem rests on (theories/Check.v). Needs Rocq 9.
+prove: export
+    {{ python }} tools/simpl2rocq.py ../examples/fp_mul.simpl theories/Generated/FpMul.v
+    {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Verifier.v
+    {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
+    rocq makefile -f _CoqProject -o Makefile.rocq
+    make -f Makefile.rocq -j theories/Check.vo
+
+# theories/Run/RunVerifier.v: the model must agree with the harness on the real program.
+# Also run the export inside Rocq on the fixture's witness and the differential cases (about 10 minutes).
+prove-run: prove
+    make -f Makefile.rocq theories/Run/RunVerifier.vo
+
+# Remove the Rocq build and the generated files.
+clean:
+    rm -rf -- theories/Generated {{ out }}
+    find . \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' -o -name 'Makefile.rocq*' -o -name '.Makefile.rocq.d' \) -delete

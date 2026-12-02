@@ -150,7 +150,7 @@ proofs/
 │   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees, balanced trees, sums
 │   ├── Arith/                     level 1: Constants.v, Montgomery.v, Blocks.v (the F_p blocks)
 │   ├── Cert/                      IR.v (the block IR, its checker, soundness), Decompile.v, Zp.v (ring modulo p)
-│   ├── Pairing/Bounds.v           the generator's bounds
+│   ├── Pairing/                   Bounds.v (the generator's bounds), Relations.v (pairing.relations over a ring)
 │   ├── Functions/                 the export's 9 functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v (STEP_D_, STEP_D),
 │   │                              StepA.v, QChunk.v, T6.v
 │   ├── Examples/FpMulCorrect.v    the pilot
@@ -159,7 +159,7 @@ proofs/
 │   ├── Run/RunVerifier.v          the deployed verifier, run (just prove-run)
 │   ├── Check.v                    the results, and what they rest on
 │   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Samples.v, Witness.v
-└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, gen_tests.py
+└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, rel2rocq.py, gen_tests.py
 ```
 
 The pilot's program is `../examples/fp_mul.simpl`. The next steps are the milestones in

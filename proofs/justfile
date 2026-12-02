@@ -24,12 +24,14 @@ export:
 # The translators keep an unchanged file in theories/Generated, so only what changed is rebuilt.
 # Build every proof, and print what each main theorem rests on (theories/Check.v). Needs Rocq 9.
 prove: export
+    mkdir -p theories/Generated
     {{ python }} tools/simpl2rocq.py ../examples/fp_mul.simpl theories/Generated/FpMul.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Verifier.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Functions.v --only {{ functions }}
     test "$(sed '1,/^$/d' theories/Generated/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo 'the 9 functions are not the proven text' >&2; exit 1; }
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Samples.v --only {{ samples }}
     {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
+    {{ python }} tools/rel2rocq.py {{ fixture }} theories/Generated/RelTest.v
     rocq makefile -f _CoqProject -o Makefile.rocq
     make -f Makefile.rocq -j theories/Check.vo
 

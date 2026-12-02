@@ -15,6 +15,7 @@ theories/Functions/Words.v
 theories/Cert/IR.v
 theories/Cert/Zp.v
 theories/Pairing/Bounds.v
+theories/Pairing/Relations.v
 theories/Cert/Decompile.v
 theories/Functions/Eval.v
 theories/Functions/StepD.v
@@ -24,6 +25,8 @@ theories/Functions/StepA.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v
+theories/Generated/RelTest.v
+theories/Tests/RelationsTest.v
 theories/Check.v
 theories/Generated/Verifier.v
 theories/Generated/Witness.v

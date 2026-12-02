@@ -70,6 +70,8 @@ never from its code.
 | 1 | The addition step `STEP_A`: likewise, with Q, the window factors and the slope's relation λ(xQ − x) = yQ − y | `Functions/StepA.v`: `STEP_A_spec` | **proven** |
 | 1 | `QCHUNK`: Q's 8 words below 2^254, and the next Horner sum qz·z^16 + q_0 + q_1 z^2 + … + q_7 z^14 within qz's bound | `Functions/QChunk.v`: `QCHUNK_spec` | **proven** |
 | 1 | `T6`: (σ + B2, σ − B2) at z, σ(z) = z(K + B1² + z²B2(B1 + z²B2)) | `Functions/T6.v`: `T6_spec` | **proven** |
+| 3 | `pairing.relations` over a ring (the spec of the loop), and `num_ring z` (F_p at z): on the fixture's witness, the 128 relations at z and their combination S are the generator's | `Pairing/Relations.v`; `Tests/RelationsTest.v`: `relations_fixture`, `combine_fixture` | definitions, tested |
+| 1 → 3 | On the loop's values at z, each step function's spec is one step of `relations`' loop, its new relations added to the Horner sums se and so | `Pairing/Bridge.v`: `stepd_step`, `stepdc_step`, `stepa_step` | **proven** |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |

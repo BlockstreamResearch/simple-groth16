@@ -9,12 +9,14 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Next step:** M4's last box, the bridge: state that one loop step of the specs (`stepd_spec`, `stepdc_spec`,
-  `stepa_spec`, with `t6_spec` for the windows) is one iteration of `Relations.step` over `num_ring z`: the slope's
-  relation and the committed value's relation added to the ρ-Horner sums se and so, N, D, x, y updated. The run
-  values must be z^3, z^6 − 9, …, r^2 (`RUN_ANY`) and z, z^2, …, z^10 (`RUN_COMMIT`); `num_ring`'s `mod p` can be
-  removed under `eqp` (a `Proper` rewrite) before `ring`. That lemma is what M5's loop induction uses. All 9
-  functions are proven, and `relations` is ported and tested (see M4).
+- **Next step:** M5, on `main` first. (1) `just prove` writes `main` (`../tools/groth16_snarkjs.py program
+  fixtures/multiplier/verification_key.json --values 1`) and translates its 9 functions with `--only`: the sha256
+  must be `functions_sha256`, which shows `main`'s functions are the proven text. (2) The loop: an induction over
+  `STEPS` whose invariant is "the program's state words match `step_state` (or `stepd_state`) under the valuation
+  of `Relations.step`'s state, se and so the Horner sums of the relations so far". It needs: a lemma that each spec
+  respects `eqp` pointwise (the program's valuation is only `eqp` to the canonical one); the glue's run values
+  equal to `run_any`/`run_commit` at z and r; `win_factors` (T6 and products) equal to `gfac`; no windows at the
+  doubling steps; `STEP_D` exactly at the `COMMIT` steps. Then `setup`, `final`, and `main_impl`.
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -182,9 +184,11 @@ They join at M7b.
   only), and `num_ring z` (= `NumRing`). The steps come from the NAF of 6x + 2 computed in Rocq; κ, the Frobenius
   constants and t_n are copied (M6a checks them). Differential test `Tests/RelationsTest.v`: on the fixture's
   witness (`tools/rel2rocq.py`), the 128 relations at z and S equal the generator's.
-- [ ] The bridge: each step function's spec (`stepd_spec`, `stepdc_spec`, `stepa_spec`, with `t6_spec` for the
-  windows) is one iteration of `relations`' loop over `num_ring z`, given run values that are the right powers of
-  z and r. M5's loop induction uses it.
+- [x] The bridge (`Pairing/Bridge.v`): `stepd_step`, `stepdc_step`, `stepa_step`: on the loop's values at z (the
+  valuations `stepd_val` …: the state, `run_any`, `run_commit`, λ, a, Q at z, g_N and g_D = `gfac`, the line
+  constants), each step function's spec is `Relations.step` over `num_ring z`, its relations added to se and so.
+  The windows: `relations` multiplies N by each window's factor in turn, the program by their product
+  (`wfold_start`). **M4 done.**
 - [x] `EVAL` (done in M3: `EVAL_spec`), `QCHUNK` (`QCHUNK_spec`: 8 coefficients by Horner, below 2^254), `T6`
   (`T6_spec`: σ(z) ± B2).
 - [x] `STEP_D_`, `STEP_D` (`StepD.v`), `STEP_A` (`StepA.v`): each step's outputs in F_p, by `ring` modulo p
@@ -335,3 +339,10 @@ the fixture key.
   compiler or bignums library in the switch), so the kernel checks it once (`vm_cast_no_check`). Mutation test:
   swapping N and D after a committed step fails it. `just prove` from clean: 45 s (was 17 s); a clean build also
   needed `mkdir -p theories/Generated`, which the recipe now does.
+- 2026-12-02: M4: `Pairing/Bridge.v`, the three step functions are steps of `relations` at z (`stepd_step`,
+  `stepdc_step`, `stepa_step`), closed, 15 s. `num_ring`'s `mod p` goes under `eqp` by a `Proper` rewrite
+  (`mod_eqp`), then `ring`; the window factors by `wfold_start`. Traps: this setoid ring has no `Z.pow` (write z^3
+  as z·z·z); a conversion check between two forms of the window step unfolded into `phi KAPPA`'s `mod p` and timed
+  out (the factors are now notations, so the forms differ only by `wmul`); `set` did not match a pair typed
+  `carrier (num_ring z) * _` against one typed `Z * Z` (take the term from the goal with `match`). Mutation test:
+  `A-` with `A+`'s base fails. `just prove` 44 s. **M4 done.**

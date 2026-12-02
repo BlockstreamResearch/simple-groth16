@@ -9,6 +9,8 @@ python := env('PYTHON', 'python3')
 # A key or generator that changes it stops `prove`.
 functions := 'BITS8,DIGIT8,TOP2,EVAL,QCHUNK,T6,STEP_D,STEP_D_,STEP_A'
 functions_sha256 := '7a28771e672f6d11940b7caea5554e368a9b8f2d515dfe95e21f06aace4d335a'
+# The last step of main's Miller loop: theories/Generated/MainLoop.v is it and the definitions it uses.
+main_loop := 'n10848'
 # Definitions of the export that theories/Tests/BlocksExport.v checks against the blocks of Arith/Blocks.v.
 samples := 'n60,n63,n70,n74,n75,n76,n127,n1002,n10965'
 
@@ -37,6 +39,8 @@ prove: export main
     test "$(sed '1,/^$/d' theories/Generated/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo 'the 9 functions are not the proven text' >&2; exit 1; }
     {{ python }} tools/simpl2rocq.py {{ out }}/main.simpl {{ out }}/MainFunctions.v --only {{ functions }}
     test "$(sed '1,/^$/d' {{ out }}/MainFunctions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo "main's 9 functions are not the proven text" >&2; exit 1; }
+    {{ python }} tools/simpl2rocq.py {{ out }}/main.simpl theories/Generated/MainLoop.v --only {{ main_loop }} --outside Generated.Functions {{ functions }}
+    {{ python }} tools/loop2rocq.py {{ out }}/main.simpl theories/Generated/MainSteps.v
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Samples.v --only {{ samples }}
     {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
     {{ python }} tools/rel2rocq.py {{ fixture }} theories/Generated/RelTest.v

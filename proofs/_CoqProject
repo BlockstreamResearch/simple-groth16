@@ -23,6 +23,10 @@ theories/Functions/QChunk.v
 theories/Functions/T6.v
 theories/Functions/StepA.v
 theories/Pairing/Bridge.v
+theories/Main/Steps.v
+theories/Generated/MainLoop.v
+theories/Generated/MainSteps.v
+theories/Main/Loop.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

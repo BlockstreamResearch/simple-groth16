@@ -29,6 +29,8 @@ level below, never from its code.
   (4) Relate the final se, so to `combine_rels` (a Horner lemma over `parities COMMIT`).
   Then `setup` (it gives the initial state: `linv acc0 S0` with N, D = c_m, c_p and x, y = B at z), `final`, the
   input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
+- **Planned after M7:** Groth16's own soundness, Level A (M9–M11), on MathComp (see **Libraries**). Not
+  started; it does not change M1–M7b.
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -67,9 +69,13 @@ main_sound      : eval w main tt = Some tt ->
 export_sound    : eval export (main, hints) = Some tt ->
                     RelationsHold ∨ BadChallenge(ρ) ∨ BadChallenge(z)
 relations_sound : RelationsHold -> Groth16Verify vk x π      (modulo the labelled axioms below)
+groth16_sound   : Groth16Verify vk x π -> Represents r π ->   (r: π's AGM representation over the key)
+                    Circuit x (extract r)                   (M9–M11, modulo the labelled axioms below)
 ```
 
-Out of scope: fflonk, and Groth16's own soundness.
+Out of scope: fflonk. Groth16's own soundness is in scope at **Level A** only (M9–M11): its algebraic core is
+proven, and the AGM, q-DLog and honest setup are labelled axioms. **Level B**, the probability bound, is the
+optional M12.
 
 ## Approach
 
@@ -82,9 +88,20 @@ Translation validation with a certificate; Python stays outside the trusted base
    checker, proven sound once, validates the certificate against the imported term (`vm_compute`).
 4. The specs come from the mathematics: `relations` is ported once over an abstract ring, as `pairing.relations` is.
 5. Per-key constants (δ's lines, the (α,β) constant, the γ/IC tables, τ) are recomputed or checked in Rocq.
+6. Groth16's soundness, Level A, follows Bailey and Miller (ePrint 2023/656): in the algebraic group model the
+   verification equation is an identity of polynomials in the setup's trapdoor, and comparing coefficients gives
+   a QAP witness. The step from "holds at the trapdoor" to "holds as polynomials" (q-DLog) is a labelled axiom.
 
-Two tracks can run in parallel: **I** (implementation) is M1 → M5, and **S** (spec and math) is M6a → M6b and M7a.
-They join at M7b.
+Two tracks can run in parallel: **I** (implementation) is M1 → M5, and **S** (spec and math) is M6a → M6b and M7a,
+then M9 → M10 → M11. They join at M7b; `groth16_sound` joins `relations_sound` at M11.
+
+**Libraries** (decided 2026-12-02). From M6a on, the math builds on MathComp's algebra: `coq-mathcomp-ssreflect`,
+`-algebra` and `-field`, and `coq-mathcomp-multinomials` for M10. Then M6a's fields are the ones M9–M10's
+polynomial lemmas use, and no bridge between two F_p is needed later. Not its analysis layer (`mathcomp-analysis`:
+classical axioms, an abstract reals type). M1–M5 stay on Stdlib's `Z`; one lemma in M6a relates `Cert/Zp.v`'s F_p
+to MathComp's. The switch has only `rocq-core` 9.0.1 and Stdlib: install these, pinned for Rocq 9.0.1, before M6a.
+SSProve (`rocq-ssprove`, game-based proofs) is not used for M1–M11: it has no curves, pairings or field towers,
+and it needs the analysis layer. It is the candidate for M12 only.
 
 | # | Milestone | Level | Track | Needs | Size (2–4 h sessions) |
 |---|---|---|---|---|---|
@@ -99,6 +116,10 @@ They join at M7b.
 | M7a | Groth16 spec + per-key constants checker | L4 | S | M6a | 2–3 |
 | M7b | Wrapper, CMR, pruning, final theorem | L4 | – | M5, M6b, M7a | 2–3 |
 | M8 | (moved into M5: `main` is now the first target) | – | – | – | – |
+| M9 | QAP: the R1CS holds ⇔ Z_H divides A·B − C | L5 | S | M6a | 2–3 |
+| M10 | Groth16's algebraic core: the AGM identity ⇒ a QAP witness | L5 | S | M9 | 2–4 |
+| M11 | The fixture's circuit and key, `groth16_sound` | L5 | S | M7a, M10 | 2–3, plus the SHA-256 gadget |
+| M12 | (optional) Level B: the probability bound, with SSProve | L5 | – | M7b, M11 | 10–20 |
 
 ## Milestones
 
@@ -290,15 +311,76 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
 `main` (simple-groth16's own program, with its witness nodes and Merkle binding) is now M5's first target, for
 the fixture key.
 
+### M9: QAP (L5)
+
+Groth16's soundness, Level A. Over F_r, on MathComp's polynomials.
+
+- [ ] R1CS over F_r (matrices A, B, C; a witness vector with w_0 = 1), and its QAP: u_i, v_i, w_i by Lagrange
+  interpolation on the domain H of n-th roots of unity (n a power of 2), Z_H = X^n − 1.
+- [ ] The QAP lemma: Aw ∘ Bw = Cw ⇔ Z_H divides (Σ w_i u_i)(Σ w_i v_i) − Σ w_i w_i(X).
+- [ ] snarkjs's QAP is ours: its extra constraints for the public inputs and the constant (so that their u_i are
+  independent), its domain size and root of unity. Checked on the fixture's R1CS.
+
+### M10: Groth16's algebraic core (L5)
+
+- [ ] The key as polynomials in the trapdoor (α, β, γ, δ, τ) (`{mpoly F_r[5]}`), as in Groth16 §3: α, β, δ, γ,
+  the τ^i in both groups, the IC_i over γ, and the private-input and h(τ)Z_H(τ) elements over δ.
+- [ ] The AGM representation: A and C as combinations of the key's G1 elements, B of its G2 elements, with
+  coefficients in F_r.
+- [ ] The core theorem: if A·B = α·β + (Σ x_i IC_i)·γ + C·δ holds as an identity of polynomials (after
+  clearing γ, δ), then A's coefficients on the private-input elements, with (1, x), satisfy the QAP. Groth16's
+  Theorem 1; Bailey–Miller compare the coefficients of each monomial.
+- [ ] Mutation test: drop the division by δ from the key, and the proof must break.
+
+### M11: The fixture's circuit and key, `groth16_sound` (L5)
+
+- [ ] The fixture gains the R1CS of `../circuits/multiplier.circom` (circom pinned) and the zkey that gave
+  `fixtures/multiplier/verification_key.json` (from simplicityhl-simple-groth16, or regenerate key and fixture
+  together). `tools/r1cs2rocq.py` translates it; the file's sha256 is pinned, and Python stays outside the
+  trusted base.
+- [ ] The circuit's meaning, in the direction soundness needs: the R1CS holds ⇒ a·b = c in F_r, and the public
+  signal is the low 253 bits of the SHA-256 Merkle root of (sighash, c) (`public_merkle.circom`).
+  The a·b = c part is one constraint. The root is circomlib's `Sha256(512)`, about 59 k constraints per node:
+  the largest part of M11. Either a lemma per circomlib template (`Sha256compression`, `Ch`, `Maj`, the sigmas,
+  `BinSum`, `Num2Bits`), proven once over F_r and composed as M4's functions are, or, if that is out of reach,
+  the labelled axiom "circomlib's `Sha256` gadget is SHA-256" (trusted base, item 9).
+- [ ] Honest setup, a labelled axiom: the key is Setup(QAP(R1CS), t) for a trapdoor t the prover does not know.
+  To shrink it: check the zkey's IC_i against the R1CS and the ceremony transcript (as `snarkjs zkey verify`
+  does). That still assumes one honest contributor.
+- [ ] `groth16_sound`, then with M7b: the contract spends ⇒ ∃ a b, a·b = c in F_r, and x = H(sighash, c), or a
+  bad challenge, modulo exactly the labelled axioms.
+
+### M12 (optional): Level B, the probability bound
+
+Only if a probability statement is needed: Pr[the contract spends ∧ no witness can be extracted] ≤ Adv_qDLog +
+Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
+
+- [ ] SSProve (`rocq-ssprove`, Rocq 9.0–9.2): games, advantage, its `RandomOracle` package. It brings
+  `mathcomp-analysis` and its axioms (propositional and functional extensionality, indefinite description, an
+  abstract reals type), so these theorems get their own group in `Check.v`.
+- [ ] To build there: the AGM as an adversary interface (SSProve has none); the Fuchsbauer–Kiltz–Loss reduction
+  to q-DLog; the Fiat–Shamir bound on ρ and z from M6b's root counting.
+- Limits: SSProve has no running time, so "the reduction is efficient" stays on paper. Lipmaa (PKC 2022): the
+  AGM proof covers only purely algebraic adversaries, so define the model with care. As of 2026-12-02 no
+  Rocq or EasyCrypt proof of Groth16 in the AGM was found; Bailey–Miller (ePrint 2023/656) is the closest.
+
 ## Trusted base and labelled axioms
 
-`theories/Check.v` must print exactly these:
+`theories/Check.v` must print exactly these. The program theorems (`main_sound`, `export_sound`) stay closed;
+`relations_sound` and `groth16_sound` list theirs.
 
 1. The model: `Simplicity/Term.v`, and the jets in `Jets.v` and `Sha256.v`, tested against the harness.
 2. Hasse's bound for E(F_p) and E′(F_p2) (M6a derives the group orders from it).
-3. Bilinearity of the reduced ate pairing on G1 × G2 (only for the γ/IC tables and the sign conventions).
+3. Bilinearity of the reduced ate pairing on G1 × G2 (for the γ/IC tables and the sign conventions; from M10 on,
+   bilinearity and non-degeneracy also carry `groth16_sound`).
 4. SHA-256's collision resistance, for the CMR (pruning).
-5. Outside Rocq: the Fiat–Shamir probability (the theorem keeps the bad cases explicit), Groth16's soundness, and Rocq.
+5. The AGM: π's group elements come with a representation over the key's elements (M10).
+6. q-DLog, in its algebraic form: an identity of M10's form that holds at the trapdoor holds as polynomials.
+7. Honest setup: the key is Setup(QAP(R1CS), t), with t unknown to the prover (M11).
+8. MathComp's classical axioms, only where a lemma imports `boolp` (avoid it; its algebra needs none).
+9. If M11's gadget proof is not done: circomlib's `Sha256` gadget computes SHA-256.
+10. Outside Rocq: the Fiat–Shamir probability (the theorem keeps the bad cases explicit; M12 would bring it in),
+    Groth16's soundness as a probability statement (M12), and Rocq.
 
 ## Gaps in the model found so far
 
@@ -381,3 +463,9 @@ the fixture key.
   term whose implicit pair types differ (use projections); in a heredoc'd Python string, a trailing `/\` joins
   lines. Mutation tests: A− body as `Relations`' A+ step, and se·r for se·r² in `pstep`, both fail. All closed;
   `just prove` 26 s incremental.
+- 2026-12-02: Plan: Groth16's own soundness, Level A, added as M9–M11 (QAP, the AGM core, the fixture's circuit
+  and key), with the AGM, q-DLog and honest setup as labelled axioms; Level B (the probability bound) as optional
+  M12. From M6a on, the math uses MathComp's algebra, not its analysis layer. SSProve looked at
+  (`SSProve/ssprove` at `c733b5e`): no curves, pairings or field towers, and it needs `mathcomp-analysis`'s
+  axioms, so it is kept for M12 only. Found: the fixture's circuit also computes the public signal with
+  circomlib's SHA-256 (about 59 k constraints per node), so the circuit's meaning is most of M11.

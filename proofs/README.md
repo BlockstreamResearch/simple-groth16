@@ -72,6 +72,8 @@ never from its code.
 | 1 | `T6`: (σ + B2, σ − B2) at z, σ(z) = z(K + B1² + z²B2(B1 + z²B2)) | `Functions/T6.v`: `T6_spec` | **proven** |
 | 3 | `pairing.relations` over a ring (the spec of the loop), and `num_ring z` (F_p at z): on the fixture's witness, the 128 relations at z and their combination S are the generator's | `Pairing/Relations.v`; `Tests/RelationsTest.v`: `relations_fixture`, `combine_fixture` | definitions, tested |
 | 1 → 3 | On the loop's values at z, each step function's spec is one step of `relations`' loop, its new relations added to the Horner sums se and so | `Pairing/Bridge.v`: `stepd_step`, `stepdc_step`, `stepa_step` | **proven** |
+| 0 | `main`'s loop is its 88 steps in order (the list rebuilds the program's last step), step k of kind `STEPS[k]`, committing as `COMMIT[k]` | `Main/Loop.v`: `main_loop_term`, `main_loop_kinds`; `Main/Steps.v`: `loop_eval` | **proven** |
+| 0 | A shared step body of `main`'s loop that succeeds is its step function on its part of the state, the transcript absorbing the leaf, the rest kept | `Main/Bodies.v`: `body_d_`, `body_dc`, `body_am`, `body_ap` | **proven** |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -140,7 +142,7 @@ A theorem is only as good as what it assumes. The full list:
 
 ```text
 proofs/
-├── justfile                       export, prove, prove-run, clean
+├── justfile                       export, main, prove, prove-run, clean
 ├── roadmap.md                     the milestones, ticked as they are done
 ├── fixtures/multiplier/           the contract's key, proof and differential cases
 ├── theories/
@@ -155,13 +157,15 @@ proofs/
 │   ├── Pairing/                   Bounds.v (the generator's bounds), Relations.v (pairing.relations over a ring)
 │   ├── Functions/                 the export's 9 functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v (STEP_D_, STEP_D),
 │   │                              StepA.v, QChunk.v, T6.v
+│   ├── Main/                      simple-groth16's own program: Steps.v (a loop as a list of steps), Loop.v, Bodies.v
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
 │   ├── Tests/BlocksExport.v       the blocks are the export's text
 │   ├── Run/RunVerifier.v          the deployed verifier, run (just prove-run)
 │   ├── Check.v                    the results, and what they rest on
-│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Samples.v, Witness.v
-└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, rel2rocq.py, gen_tests.py
+│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Samples.v, Witness.v, RelTest.v,
+│                                  MainLoop.v, MainSteps.v
+└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, rel2rocq.py, loop2rocq.py, gen_tests.py
 ```
 
 The pilot's program is `../examples/fp_mul.simpl`. The next steps are the milestones in

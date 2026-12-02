@@ -9,14 +9,29 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Next step:** M5, on `main` first. (1) `just prove` writes `main` (`../tools/groth16_snarkjs.py program
-  fixtures/multiplier/verification_key.json --values 1`) and translates its 9 functions with `--only`: the sha256
-  must be `functions_sha256`, which shows `main`'s functions are the proven text. (2) The loop: an induction over
-  `STEPS` whose invariant is "the program's state words match `step_state` (or `stepd_state`) under the valuation
-  of `Relations.step`'s state, se and so the Horner sums of the relations so far". It needs: a lemma that each spec
-  respects `eqp` pointwise (the program's valuation is only `eqp` to the canonical one); the glue's run values
-  equal to `run_any`/`run_commit` at z and r; `win_factors` (T6 and products) equal to `gfac`; no windows at the
-  doubling steps; `STEP_D` exactly at the `COMMIT` steps. Then `setup`, `final`, and `main_impl`.
+- **Stopped at:** M5 on `main`, after the loop's shape and its 4 shared step bodies (commit `acb7406`).
+  `just prove` writes `main` (`just main`) and checks that its 9 functions are the proven text; it translates the
+  loop on its own (`Generated/MainLoop.v`: `--only n10848 --outside Generated.Functions`, 49 s to compile), and
+  `tools/loop2rocq.py` lists its 88 steps (`Generated/MainSteps.v`). Proven: `main_loop_term` (the list rebuilds
+  the last step), `main_loop_kinds` (step k has kind `STEPS[k]`, commits as `COMMIT[k]`; bodies `n1490` D, `n1523`
+  D committed, `n1505` A−, `n1515` A+, own bodies at 39 46 52 67 76 86 87), `loop_eval` (the loop runs its steps one
+  after the other), `body_d_ body_dc body_am body_ap` (a shared body that succeeds is its step function on its part
+  of the state, the transcript absorbing the leaf, the rest kept).
+- **Next step:** the loop invariant over `main_loop`, by induction with `loop_eval`.
+  (1) An aval for the whole state (((core, so), h), ((run_any, run_commit), run_rest)), run_rest =
+  ((c_p, c_m), (X_B, Y_B)), ((X_1, Y_1), in0) (`Main/Bodies.v: state, rest`), and the valuation of step k: the
+  `Relations.step` state after k steps at z (N, D, x, y), se and so the Horner sums of its relations, the run values
+  `run_any`/`run_commit` at z, r, and c_p, c_m, X_B, Y_B, X_1, Y_1 at z. The witness gives `values`: λ and a of step
+  k are `fe` of leaf k's words; `lines` are `fe` of the constants d_k.
+  (2) `n1501` is −Y_B: it decompiles to `BMulConst (BPath HHOOHOO) c`; a `cert_sound` lemma on the state's aval.
+  (3) Each kind: apply the body lemma, the function's `*_spec`, then `Bridge`'s `*_step`; the new state matches
+  because `matches` only reads values mod p (prove `matches` respects `eqp` of the valuations pointwise).
+  `STEP_D_spec` has the committed shape; `stepdc_in`/`stepa_in` are with `step_leaf (2^256-1)`, so a's words below
+  2^254 come out (`*_tight`).
+  (4) The 7 window steps: own bodies with `win_factors` (`select_const` on the input's digits, `T6`, `prod`):
+  decompile each, or prove them by hand on `Layout.select_const`; they must give `gfac`.
+  (5) The transcript: h after k steps is `sha_leaf` folded over the leaves.
+  Then `setup`, `final`, the input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's
   [docs/groth16.md](../docs/groth16.md) (how the verifier works), and `../docs/rocq-proof-plan.md` (an earlier
   plan by milestones).
@@ -203,6 +218,9 @@ They join at M7b.
 
 The boxes below are proven on `main` first, then carried to `export`.
 
+- [x] `main`'s 9 functions are the proven text (`just prove` checks the sha256 of their translation).
+- [x] The loop's shape: `main_loop` (88 steps, generated) rebuilds the program's last step; step kinds and
+  commits; the 4 shared bodies (`Main/{Steps,Loop,Bodies}.v`).
 - [ ] `main`: `just prove` writes and translates it (as `export.py` does the export); the 90 witness nodes, each used
   once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
   binding (`binding.root_check`).
@@ -288,6 +306,8 @@ the fixture key.
 - Witness values are looked up by name (`env : string -> option value`), but a spender can give each occurrence of a
   node its own value. The export has no witness nodes, but the wrapper has some (M7b).
 - There are no pruned or hidden nodes, and no `sig_all_hash` (M7b).
+- `main` has 90 witness nodes (`w_in`, `wl0`..`wl87`, `wq`) and one `sig_all_hash`, so it is translated in parts
+  (`--only`) until the model has that jet; `simpl2rocq.py` refuses an unknown jet only in the definitions it keeps.
 
 ## Log
 
@@ -346,3 +366,10 @@ the fixture key.
   out (the factors are now notations, so the forms differ only by `wmul`); `set` did not match a pair typed
   `carrier (num_ring z) * _` against one typed `Z * Z` (take the term from the goal with `match`). Mutation test:
   `A-` with `A+`'s base fails. `just prove` 44 s. **M4 done.**
+- 2026-12-02: M5 on `main`, start. `main` (`--values 1`, sha256 `697246bc…`, 2.76 MB): `comp w_in` of the pairing
+  check on (x, (points and a_c, (r, z))) and the Merkle binding (`sig_all_hash`, absent from the model). Its 9
+  functions translate to the proven text (same sha256 as the export's). The loop is 10,030 of its ~10,970
+  definitions; `Generated/MainLoop.v` imports the 9 functions instead of a second copy (`--outside`), since a
+  conversion between two copies would unfold a shared DAG. `main_loop_term` by `reflexivity` (lazy conversion
+  meets the same constants at once), `main_loop_kinds` against `Relations.STEPS` and `COMMIT`, and the 4 body
+  lemmas: all closed. Mutation test: `body_ap` with c_p, c_m swapped fails. `just prove` from clean: 72 s.

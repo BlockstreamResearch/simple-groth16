@@ -1,0 +1,346 @@
+(** * A block IR and its checker (M3)
+
+    A function of the export is, by conversion, a tree of the blocks of [Arith/Blocks.v] inside
+    [let]s ([Fp.let], [Sym.scope]: [comp (pair X iden) body]).  [blk] is that tree, [compile] writes
+    its Simplicity term, and [acheck] runs it on an abstract input: each word is a bound and its
+    field element as a ring expression over the input's field elements.  [acheck] checks every
+    block's precondition (products below [CRT_MAX], sums below [p_s], ...) on the bounds.
+
+    [acheck_sound] is proven once, for every input, one case per block from its lemma.  A
+    function's lemma is then [compile ir = F] (by conversion) and [acheck ir A = Some R] (by
+    [vm_compute]): the kernel never runs the program itself. *)
+
+From Stdlib Require Import ZArith Bool List Lia.
+From Groth16 Require Import Simplicity.Value Simplicity.Jets Simplicity.Term Simplicity.Layout.
+From Groth16 Require Import Arith.Constants Arith.Montgomery Arith.Blocks.
+Import ListNotations.
+Open Scope Z_scope.
+
+(** ** Field elements as expressions *)
+
+Inductive pexpr : Type :=
+| PVar (n : nat)
+| PConst (c : Z)
+| PAdd (a b : pexpr)
+| PMul (a b : pexpr)
+| PNeg (a : pexpr).
+
+Fixpoint pden (rho : nat -> Z) (e : pexpr) : Z :=
+  match e with
+  | PVar n => rho n
+  | PConst c => c
+  | PAdd a b => pden rho a + pden rho b
+  | PMul a b => pden rho a * pden rho b
+  | PNeg a => - pden rho a
+  end.
+
+(** ** Abstract values
+
+    A word: its bound and its field element.  [matches] says a value is one of those an abstract
+    value stands for, under the valuation [rho] of the input's variables. *)
+
+Inductive aval : Type :=
+| AWord (hi : Z) (f : pexpr)
+| APair (a b : aval)
+| AUnit.
+
+Definition mword (rho : nat -> Z) (x : value) (hi : Z) (f : pexpr) (X : Z) : Prop :=
+  x = encode 8 X /\ 0 <= X <= hi /\ X < 2 ^ 256 /\ fe X = pden rho f mod p.
+
+Fixpoint matches (rho : nat -> Z) (x : value) (A : aval) {struct A} : Prop :=
+  match A with
+  | AWord hi f => exists X, mword rho x hi f X
+  | APair a b => match x with VPair x1 x2 => matches rho x1 a /\ matches rho x2 b | _ => False end
+  | AUnit => x = VUnit
+  end.
+
+Fixpoint aget_path (p : list bool) (A : aval) : option aval :=
+  match p with
+  | [] => Some A
+  | b :: p' => match A with APair a1 a2 => aget_path p' (if b then a2 else a1) | _ => None end
+  end.
+
+Lemma matches_path rho p : forall x A A',
+  matches rho x A -> aget_path p A = Some A' -> exists x', get_path p x = Some x' /\ matches rho x' A'.
+Proof.
+  induction p as [|b p IH]; intros x A A' Hm Hp; cbn in Hp.
+  - injection Hp as <-. exists x. split; [reflexivity | exact Hm].
+  - destruct A as [| a1 a2 |]; try discriminate.
+    destruct x; try contradiction. destruct Hm as [H1 H2].
+    cbn. destruct b; eapply IH; eassumption.
+Qed.
+
+(** ** Blocks *)
+
+Inductive blk : Type :=
+| BPath (p : list bool)            (** the input's component at p *)
+| BPair (a b : blk)
+| BUnit
+| BLet (a body : blk)              (** body on (a, input) *)
+| BConst (c : Z)                   (** a word constant *)
+| BAdd (a b : blk)                 (** [Fp.add] *)
+| BNeg (a : blk) (c : Z)           (** [Fp.neg]: c - a, c a multiple of p *)
+| BMulConst (a : blk) (c : Z)      (** [Fp.mul_const]: a c R^-1 *)
+| BRd (tree : blk) (sqs : list bool).  (** [Fp.reduce_dot]: tree packs the products' operands *)
+
+Fixpoint compile (b : blk) : term :=
+  match b with
+  | BPath p => at_path p Iden
+  | BPair a b => Pair (compile a) (compile b)
+  | BUnit => Unit
+  | BLet a body => Comp (Pair (compile a) Iden) (compile body)
+  | BConst c => kw c
+  | BAdd a b => add_t (compile a) (compile b)
+  | BNeg a c => neg_t (compile a) c
+  | BMulConst a c => mul_const_t (compile a) c
+  | BRd t sqs => reduce_dot_t (compile t) sqs
+  end.
+
+(** *** The leaves of a [reduce_dot]: a word squared, or a pair of words *)
+
+Definition aleaf_t : Type := (Z * pexpr * option (Z * pexpr))%type.
+
+Definition aleaf (T : aval) (q : list bool) (sq : bool) : option aleaf_t :=
+  match aget_path q T, sq with
+  | Some (AWord h f), true => Some (h, f, None)
+  | Some (APair (AWord h1 f1) (AWord h2 f2)), false => Some (h1, f1, Some (h2, f2))
+  | _, _ => None
+  end.
+
+Fixpoint aleaves (T : aval) (qs : list (list bool)) (sqs : list bool) : option (list aleaf_t) :=
+  match qs, sqs with
+  | [], [] => Some []
+  | q :: qs', sq :: sqs' =>
+      match aleaf T q sq, aleaves T qs' sqs' with
+      | Some l, Some ls => Some (l :: ls)
+      | _, _ => None
+      end
+  | _, _ => None
+  end.
+
+Definition lhi (l : aleaf_t) : Z :=
+  match l with (h, _, None) => h * h | (h, _, Some (h2, _)) => h * h2 end.
+Definition lfe (l : aleaf_t) : pexpr :=
+  match l with (_, f, None) => PMul f f | (_, f, Some (_, f2)) => PMul f f2 end.
+Definition psum (fs : list pexpr) : pexpr := fold_right PAdd (PConst 0) fs.
+
+(** ** The checker *)
+
+Fixpoint acheck (b : blk) (A : aval) : option aval :=
+  match b with
+  | BPath q => aget_path q A
+  | BPair a b =>
+      match acheck a A, acheck b A with Some x, Some y => Some (APair x y) | _, _ => None end
+  | BUnit => Some AUnit
+  | BLet a body => match acheck a A with Some x => acheck body (APair x A) | None => None end
+  | BConst c => if (0 <=? c) && (c <? 2 ^ 256) then Some (AWord c (PConst (fe c))) else None
+  | BAdd a b =>
+      match acheck a A, acheck b A with
+      | Some (AWord ha fa), Some (AWord hb fb) =>
+          if ha + hb <? p_s then Some (AWord (ha + hb) (PAdd fa fb)) else None
+      | _, _ => None
+      end
+  | BNeg a c =>
+      match acheck a A with
+      | Some (AWord ha fa) =>
+          if (ha <=? c) && (c <? p_s) && (c mod p =? 0) then Some (AWord c (PNeg fa)) else None
+      | _ => None
+      end
+  | BMulConst a c =>
+      match acheck a A with
+      | Some (AWord ha fa) =>
+          if (0 <=? c) && (ha * c <? CRT_MAX)
+          then Some (AWord (red_hi (ha * c)) (PMul fa (PConst (fe c)))) else None
+      | _ => None
+      end
+  | BRd t sqs =>
+      match acheck t A with
+      | Some T =>
+          match aleaves T (balanced_paths (length sqs)) sqs with
+          | Some (l :: ls) =>
+              let hi := zsum (map lhi (l :: ls)) in
+              if hi <? CRT_MAX then Some (AWord (red_hi hi) (psum (map lfe (l :: ls)))) else None
+          | _ => None
+          end
+      | None => None
+      end
+  end.
+
+(** ** Soundness *)
+
+Lemma mword_ew rho w t v x hi f X :
+  eval w t v = Some x -> mword rho x hi f X -> ew w t v X.
+Proof. intros He [-> [Hb [Hw _]]]. split; [lia | exact He]. Qed.
+
+Lemma fe_range X : 0 <= fe X < p.
+Proof. unfold fe. apply Z.mod_pos_bound. pose proof p_bounds. lia. Qed.
+
+(** [crt_dot] with the leaves given by their paths in the operand tree (only those are read). *)
+Lemma reduce_dot_paths w v tree tv ls hi :
+  ls <> [] -> Forall leaf_word ls ->
+  eval w tree v = Some tv ->
+  Forall2 (fun q x => get_path q tv = Some x) (balanced_paths (length ls)) (map leaf_val ls) ->
+  zsum (map leaf_prod ls) <= hi -> hi < CRT_MAX ->
+  ew w (reduce_dot_t tree (map is_sq ls)) v (reduce (zsum (map leaf_prod ls))) /\
+  reduce (zsum (map leaf_prod ls)) <= red_hi hi /\
+  fe (reduce (zsum (map leaf_prod ls))) = zsum (map leaf_fe ls) mod p.
+Proof.
+  intros Hne Hw Ht Hp Hle Hhi. set (S := zsum (map leaf_prod ls)).
+  assert (HS : 0 <= S).
+  { apply zsum_nonneg. clear -Hw. induction Hw as [|[A [B|]] ls [HA HB] Hw IH]; constructor;
+      cbn [leaf_prod fst snd] in *; auto; nia. }
+  assert (Hpn : map leaf_prod ls <> []) by (destruct ls; [congruence | discriminate]).
+  pose proof (leaf_jets_ewm w tv true _ ls Hw Hp) as Hf.
+  pose proof (leaf_jets_ewm w tv false _ ls Hw Hp) as Hs.
+  destruct (ewm_psum p_s fe_add_t w tv _ _ (ewm_fe_add w tv) Hf (Forall2_nonempty _ _ _ Hf Hpn))
+    as [_ Ef].
+  destruct (ewm_psum n_s sc_add_t w tv _ _ (ewm_sc_add w tv) Hs (Forall2_nonempty _ _ _ Hs Hpn))
+    as [_ Es].
+  assert (Hr : ew w (reduce_t (Take Iden) (Drop Iden))
+                (VPair (encode 8 (S mod p_s)) (encode 8 (S mod n_s))) (reduce S)).
+  { apply ew_reduce; (split; [first [apply mod_p_s_word | apply mod_n_s_word] | reflexivity]). }
+  split; [|split].
+  - destruct Hr as [Hr0 Hr]. split; [exact Hr0|].
+    unfold reduce_dot_t, crt_dot_t. rewrite length_map. cbn [eval]. rewrite Ht. cbn [eval].
+    rewrite Ef, Es. exact Hr.
+  - apply reduce_le; lia.
+  - rewrite fe_reduce by lia. apply zsum_fe.
+Qed.
+
+(** A concrete leaf is one an abstract leaf stands for. *)
+Definition lmatch (rho : nat -> Z) (l : leaf) (al : aleaf_t) : Prop :=
+  match l, al with
+  | (A, None), (h, f, None) =>
+      0 <= A <= h /\ A < 2 ^ 256 /\ fe A = pden rho f mod p
+  | (A, Some B), (h1, f1, Some (h2, f2)) =>
+      0 <= A <= h1 /\ A < 2 ^ 256 /\ fe A = pden rho f1 mod p /\
+      0 <= B <= h2 /\ B < 2 ^ 256 /\ fe B = pden rho f2 mod p
+  | _, _ => False
+  end.
+
+Lemma aleaves_sound rho tv T : forall qs sqs als,
+  matches rho tv T -> aleaves T qs sqs = Some als ->
+  exists ls, Forall2 (fun q x => get_path q tv = Some x) qs (map leaf_val ls) /\
+    map is_sq ls = sqs /\ Forall2 (lmatch rho) ls als.
+Proof.
+  induction qs as [|q qs IH]; intros sqs als Hm Ha; destruct sqs as [|sq sqs]; cbn in Ha;
+    try discriminate.
+  - injection Ha as <-. exists []. repeat constructor.
+  - destruct (aleaf T q sq) as [l|] eqn:El; [|discriminate].
+    destruct (aleaves T qs sqs) as [ls'|] eqn:Els; [|discriminate]. injection Ha as <-.
+    destruct (IH sqs ls' Hm Els) as [ls [Hp [Hs Hl]]].
+    unfold aleaf in El. destruct (aget_path q T) as [Q|] eqn:Eq; [|discriminate].
+    destruct (matches_path rho q tv T Q Hm Eq) as [x [Hx HmQ]].
+    destruct Q as [h f | [h1 f1 | | ] [h2 f2 | | ] |], sq; cbn in El; try discriminate; injection El as <-.
+    + simpl in HmQ. destruct HmQ as [X HX]. unfold mword in HX.
+      destruct HX as [-> [HX [HXw HXf]]].
+      exists ((X, None) :: ls). split; [|split].
+      * constructor; [exact Hx | exact Hp].
+      * cbn. rewrite Hs. reflexivity.
+      * constructor; [cbn; repeat split; lia || assumption | exact Hl].
+    + destruct x; simpl in HmQ; try contradiction. destruct HmQ as [[X HX] [Y HY]].
+      unfold mword in HX, HY. destruct HX as [-> [HX [HXw HXf]]], HY as [-> [HY [HYw HYf]]].
+      exists ((X, Some Y) :: ls). split; [|split].
+      * constructor; [exact Hx | exact Hp].
+      * cbn. rewrite Hs. reflexivity.
+      * constructor; [cbn; repeat split; lia || assumption | exact Hl].
+Qed.
+
+Lemma fe_congr X e : fe X = e mod p -> fe X mod p = e mod p.
+Proof. intros H. rewrite Z.mod_small by apply fe_range. exact H. Qed.
+
+Lemma mod_mul_add a b c a' b' c' :
+  a mod p = a' mod p -> b mod p = b' mod p -> c mod p = c' mod p ->
+  (a * b + c) mod p = (a' * b' + c') mod p.
+Proof.
+  intros Ha Hb Hc. pose proof p_bounds.
+  rewrite (Z.add_mod (a * b)), (Z.mul_mod a), Ha, Hb, Hc, <- Z.mul_mod, <- Z.add_mod by lia.
+  reflexivity.
+Qed.
+
+Lemma lmatch_facts rho ls als :
+  Forall2 (lmatch rho) ls als ->
+  Forall leaf_word ls /\ zsum (map leaf_prod ls) <= zsum (map lhi als) /\
+  zsum (map leaf_fe ls) mod p = pden rho (psum (map lfe als)) mod p.
+Proof.
+  induction 1 as [|l al ls als Hl _ IH].
+  - split; [constructor|]. split; [cbn; lia | reflexivity].
+  - destruct IH as [IHw [IHb IHf]]. unfold zsum, psum in *.
+    cbn [map fold_right pden] in *.
+    destruct l as [A [B|]], al as [[h f] [[h2 f2]|]]; cbn in Hl; try contradiction;
+      cbn [leaf_prod leaf_fe lhi lfe fst snd pden].
+    + destruct Hl as [HA [HAw [HAf [HB [HBw HBf]]]]].
+      split; [constructor; [unfold leaf_word; cbn [fst snd]; lia | exact IHw]|]. split; [nia|].
+      apply mod_mul_add; [apply fe_congr; exact HAf | apply fe_congr; exact HBf | exact IHf].
+    + destruct Hl as [HA [HAw HAf]].
+      split; [constructor; [unfold leaf_word; cbn [fst snd]; lia | exact IHw]|]. split; [nia|].
+      apply mod_mul_add; [apply fe_congr; exact HAf | apply fe_congr; exact HAf | exact IHf].
+Qed.
+
+Theorem acheck_sound rho w b : forall A R v,
+  acheck b A = Some R -> matches rho v A ->
+  exists r, eval w (compile b) v = Some r /\ matches rho r R.
+Proof.
+  pose proof p_bounds. pose proof p_s_bounds. pose proof p_lt_ps.
+  induction b as [q | a IHa b IHb | | a IHa body IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs];
+    intros A R v Hc Hm; cbn [acheck compile] in *.
+  - destruct (matches_path rho q v A R Hm Hc) as [x [Hx HR]].
+    exists x. rewrite eval_at_path, Hx. split; [reflexivity | exact HR].
+  - destruct (acheck a A) as [X|] eqn:Ea; [|discriminate].
+    destruct (acheck b A) as [Y|] eqn:Eb; [|discriminate]. injection Hc as <-.
+    destruct (IHa A X v Ea Hm) as [x [Hx HX]], (IHb A Y v Eb Hm) as [y [Hy HY]].
+    exists (VPair x y). cbn [eval]. rewrite Hx, Hy. split; [reflexivity | split; assumption].
+  - injection Hc as <-. exists VUnit. split; reflexivity.
+  - destruct (acheck a A) as [X|] eqn:Ea; [|discriminate].
+    destruct (IHa A X v Ea Hm) as [x [Hx HX]].
+    destruct (IHb (APair X A) R (VPair x v) Hc (conj HX Hm)) as [r [Hr HR]].
+    exists r. cbn [eval]. rewrite Hx. split; [exact Hr | exact HR].
+  - destruct ((0 <=? c) && (c <? 2 ^ 256)) eqn:E; [|discriminate]. injection Hc as <-.
+    apply andb_true_iff in E. destruct E as [E1 E2]. apply Z.leb_le in E1. apply Z.ltb_lt in E2.
+    exists (encode 8 c). split; [reflexivity|]. exists c. unfold mword. cbn [pden].
+    rewrite Z.mod_small by apply fe_range. repeat split; lia.
+  - destruct (acheck a A) as [[ha fa| |]|] eqn:Ea; try discriminate.
+    destruct (acheck b A) as [[hb fb| |]|] eqn:Eb; try discriminate.
+    destruct (ha + hb <? p_s) eqn:E; [|discriminate]. apply Z.ltb_lt in E. injection Hc as <-.
+    destruct (IHa A _ v Ea Hm) as [x [Hx [X HX]]], (IHb A _ v Eb Hm) as [y [Hy [Y HY]]].
+    pose proof (mword_ew _ _ _ _ _ _ _ _ Hx HX) as EX. pose proof (mword_ew _ _ _ _ _ _ _ _ Hy HY) as EY.
+    destruct HX as [_ [HXb [_ HXf]]], HY as [_ [HYb [_ HYf]]].
+    destruct (add_spec w v _ _ X Y EX EY ltac:(lia)) as [[_ Ha] Hf].
+    exists (encode 8 (X + Y)). split; [exact Ha|]. exists (X + Y). unfold mword.
+    repeat split; try lia. rewrite Hf, HXf, HYf, <- Z.add_mod by lia. reflexivity.
+  - destruct (acheck a A) as [[ha fa| |]|] eqn:Ea; try discriminate.
+    destruct ((ha <=? c) && (c <? p_s) && (c mod p =? 0)) eqn:E; [|discriminate].
+    rewrite !andb_true_iff, Z.leb_le, Z.ltb_lt, Z.eqb_eq in E. destruct E as [[E1 E2] E3].
+    injection Hc as <-.
+    destruct (IHa A _ v Ea Hm) as [x [Hx [X HX]]].
+    pose proof (mword_ew _ _ _ _ _ _ _ _ Hx HX) as EX. destruct HX as [_ [HXb [_ HXf]]].
+    destruct (neg_spec w v _ X c EX ltac:(lia) E2 E3) as [[_ Hn] Hf].
+    exists (encode 8 (c - X)). split; [exact Hn|]. exists (c - X). unfold mword. cbn [pden].
+    repeat split; try lia. rewrite Hf, HXf.
+    replace (- (pden rho fa mod p)) with (0 - pden rho fa mod p) by ring.
+    rewrite Zminus_mod_idemp_r. reflexivity.
+  - destruct (acheck a A) as [[ha fa| |]|] eqn:Ea; try discriminate.
+    destruct ((0 <=? c) && (ha * c <? CRT_MAX)) eqn:E; [|discriminate].
+    rewrite andb_true_iff, Z.leb_le, Z.ltb_lt in E. destruct E as [E1 E2].
+    injection Hc as <-.
+    destruct (IHa A _ v Ea Hm) as [x [Hx [X HX]]].
+    pose proof (mword_ew _ _ _ _ _ _ _ _ Hx HX) as EX. destruct HX as [_ [HXb [_ HXf]]].
+    destruct (mul_const_spec w v _ X ha c EX ltac:(lia) E1 E2) as [[HRw HR] [HRb HRf]].
+    exists (encode 8 (reduce (X * c))). split; [exact HR|]. exists (reduce (X * c)). unfold mword.
+    cbn [pden]. repeat split; try lia. rewrite HRf, HXf, Z.mul_mod_idemp_l by lia. reflexivity.
+  - destruct (acheck t A) as [T|] eqn:Et; [|discriminate].
+    destruct (aleaves T (balanced_paths (length sqs)) sqs) as [[|l als]|] eqn:El; try discriminate.
+    destruct (zsum (map lhi (l :: als)) <? CRT_MAX) eqn:E; [|discriminate]. apply Z.ltb_lt in E.
+    injection Hc as <-.
+    destruct (IHt A T v Et Hm) as [tv [Ht HT]].
+    destruct (aleaves_sound rho tv T _ _ _ HT El) as [ls [Hp [Hs Hl]]].
+    destruct (lmatch_facts rho _ _ Hl) as [Hw [Hb Hf]].
+    assert (Hlen : length sqs = length ls) by (rewrite <- Hs, length_map; reflexivity).
+    rewrite Hlen in Hp. subst sqs.
+    assert (Hne : ls <> []) by (intros ->; inversion Hl).
+    destruct (reduce_dot_paths w v (compile t) tv ls _ Hne Hw Ht Hp Hb E) as [[HRw HR] [HRb HRf]].
+    set (S := reduce (zsum (map leaf_prod ls))) in *.
+    change (zsum (map lhi (l :: als))) with (lhi l + zsum (map lhi als)) in HRb.
+    exists (encode 8 S). split; [exact HR|]. exists S. unfold mword.
+    split; [reflexivity | split; [lia | split; [lia | rewrite HRf; exact Hf]]].
+Qed.

@@ -6,7 +6,7 @@
     level-0 assumptions, see [README.md]). *)
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
-From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport.
+From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -26,6 +26,8 @@ Print Assumptions eval_select.
 
 Goal True. Proof. idtac "TOP2_correct (level 0): TOP2 accepts six words exactly when each is below 2^254". Abort.
 Print Assumptions TOP2_correct.
+Goal True. Proof. idtac "acheck_sound (level 1): the block IR's checker is sound, for every input". Abort.
+Print Assumptions acheck_sound.
 Goal True. Proof. idtac "EVAL_spec (level 1): EVAL returns a word within EVAL_HI whose field element is a(t), by Horner". Abort.
 Print Assumptions EVAL_spec.
 

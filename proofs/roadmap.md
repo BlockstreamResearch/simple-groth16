@@ -133,24 +133,27 @@ They join at M7b.
 - [x] Look at `STEP_D_`: about 20 blocks of `fp.py` inside four `let`s (`comp (pair X iden) body`, from
   `Fp.let`/`scope`), operands at paths up to 9 deep, bounds from the `b` dict (`sample_bounds`).
 - [x] Gate decided: a reflective checker over a block IR (see **Log**, 2026-12-02). The Ltac fallback is dropped.
-- [ ] `theories/Cert/IR.v`: the IR and `compile : blk -> term`.
+- [x] `theories/Cert/IR.v`: the IR and `compile : blk -> term`.
   - Abstract values: `aval := AWord (hi : Z) (f : pexpr) | APair aval aval | AUnit`, where `pexpr` is a ring
     expression over the input's field elements (`PVar n | PConst c | PAdd | PMul | PNeg`).
   - Blocks `blk`: `BPath p`, `BPair a b`, `BLet a body` (compiles to `Comp (Pair a Iden) body`), `BConst c`
     (`kw c`), `BRd leaves` (`reduce_dot_t` of the balanced `Pair` of the operands), `BAdd`, `BNeg a c`,
     `BMulConst a c`, `BLin xs`, `BNorm`, and the checks (`zero_check_t`, `lt_const_t`, `top2_check`). Function
-    calls (`BCall`) come with M4.
-- [ ] `acheck : blk -> aval -> option aval`: the bounds and the preconditions of each block (products below
+    calls (`BCall`) come with M4. Done so far: `BPath BPair BUnit BLet BConst BAdd BNeg BMulConst BRd`;
+    `BRd`'s leaves are read at their paths in the operand tree (`reduce_dot_paths`), so the tree may hold more.
+- [x] `acheck : blk -> aval -> option aval`: the bounds and the preconditions of each block (products below
   `CRT_MAX`, sums below `p_s`, the constants' conditions), computed by `vm_compute`.
-- [ ] Soundness, by induction on `blk`, one case per block from its M2 lemma: if `acheck b A = Some R` and the
+- [x] Soundness (`acheck_sound`), by induction on `blk`, one case per block from its M2 lemma: if `acheck b A = Some R` and the
   input value matches `A` (each word within its bound, its field element the `pexpr` under the valuation), then
   `eval w (compile b) v` is a value that matches `R`. Stated for any input, so the kernel never evaluates the
   program on a concrete one (the trap `eval_tree2` in `Eval.v` avoids).
 - [ ] `tools/cert.py`: `CertSym(ClosedSym)` with hooks on `Fp`, writing each function's `blk` in Rocq syntax, and
   the input's `aval` from the `b` dict. (Alternative to weigh first: a Rocq `decompile : term -> option blk` that
   recognises the templates, which would make `cert.py` unnecessary.)
-- [ ] Redo `EVAL` through the checker (should be a few lines), then `STEP_D_`: `compile ir = STEP_D_` by
-  conversion, `acheck` by `vm_compute` in about 2 minutes or less.
+- [x] Redo `EVAL` through the checker: `Functions/Eval.v`, same statement, the hand proof removed (0.8 s).
+- [ ] `STEP_D_`: `compile ir = STEP_D_` by conversion, `acheck` by `vm_compute` in about 2 minutes or less. Needs
+  `BComp` (sequencing: `let` is `BComp (BPair a (BPath [])) body`, and `drop` restructures the environment), and the
+  input's bounds from the `b` dict.
 
 ### M4: The 9 key-independent functions
 
@@ -266,3 +269,8 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   **Gate decision: a reflective checker.** By hand, each of the 9 functions and M5's glue (thousands of blocks)
   would cost a proof like `EVAL`'s, and generated Ltac would meet the same kernel trap. A checker proven once
   for any input, run by `vm_compute`, avoids both; each block kind is one soundness case from its M2 lemma.
+- 2026-12-02: M3: `Cert/IR.v`, `acheck_sound` closed (0.7 s). `EVAL` redone through it: the IR, its input, and
+  about 15 lines; `vm_compute` of `acheck` 0.02 s. Mutation tests: a wrong constant in the IR fails `compile ir =
+  EVAL`; a t^2 bound of 2^256 makes `acheck` return `None` (the CRT bound). Two traps met: Rocq picked the value,
+  not the abstract value, as `matches`' decreasing argument (fixed with `{struct A}`); a plain `cbn` on the checker's
+  output or `repeat split` on its input hangs (use `cbn [eval_out matches]`, split only conjunctions).

@@ -71,6 +71,9 @@ Fixpoint decompile (t : term) : option blk :=
   | Comp (Pair x y) (Jet FeAdd) =>
       bind (decompile x) (fun x' => option_map (BAdd x') (decompile y))
   | Comp Unit (Const 8 c) => Some (BConst c)
+  (* [top2_check]: the path's last 7 steps go into the word *)
+  | Comp (Comp (Comp x (Jet Or1)) (Jet Complement1)) (Jet Verify) =>
+      option_map (fun q => BTop2 (firstn (length q - 7) q)) (path_of x)
   | Comp x y => bind (decompile x) (fun x' => option_map (BComp x') (decompile y))
   | Pair x y => bind (decompile x) (fun x' => option_map (BPair x') (decompile y))
   | Unit => Some BUnit

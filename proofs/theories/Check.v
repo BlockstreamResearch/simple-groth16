@@ -31,9 +31,10 @@ Goal True. Proof. idtac "acheck_sound (level 1): the block IR's checker is sound
 Print Assumptions acheck_sound.
 Goal True. Proof. idtac "EVAL_spec (level 1): EVAL returns a word within EVAL_HI whose field element is a(t), by Horner". Abort.
 Print Assumptions EVAL_spec.
-Goal True. Proof. idtac "STEP_D__bounds, stepd_within (level 1): STEP_D_ keeps the loop's bounds". Abort.
-Print Assumptions STEP_D__bounds.
-Print Assumptions stepd_within.
+Goal True. Proof. idtac "guards_sound (level 1): a run that succeeds has passed its top-2-bit checks". Abort.
+Print Assumptions guards_sound.
+Goal True. Proof. idtac "STEP_D__spec (level 1): STEP_D_ gives the next loop state, within the loop's bounds, as the doubling step in F_p". Abort.
+Print Assumptions STEP_D__spec.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

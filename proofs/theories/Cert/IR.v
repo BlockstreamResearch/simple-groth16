@@ -12,7 +12,7 @@
 
 From Stdlib Require Import ZArith Bool List Lia.
 From Groth16 Require Import Simplicity.Value Simplicity.Jets Simplicity.Term Simplicity.Layout.
-From Groth16 Require Import Arith.Constants Arith.Montgomery Arith.Blocks.
+From Groth16 Require Import Arith.Constants Arith.Montgomery Arith.Blocks Cert.Zp.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -81,7 +81,8 @@ Inductive blk : Type :=
 | BAdd (a b : blk)                 (** [Fp.add] *)
 | BNeg (a : blk) (c : Z)           (** [Fp.neg]: c - a, c a multiple of p *)
 | BMulConst (a : blk) (c : Z)      (** [Fp.mul_const]: a c R^-1 *)
-| BRd (tree : blk) (sqs : list bool).  (** [Fp.reduce_dot]: tree packs the products' operands *)
+| BRd (tree : blk) (sqs : list bool)  (** [Fp.reduce_dot]: tree packs the products' operands *)
+| BTop2 (q : list bool).            (** [top2_zero]: the word at q is below 2^254, or the program fails *)
 
 Fixpoint compile (b : blk) : term :=
   match b with
@@ -94,6 +95,7 @@ Fixpoint compile (b : blk) : term :=
   | BNeg a c => neg_t (compile a) c
   | BMulConst a c => mul_const_t (compile a) c
   | BRd t sqs => reduce_dot_t (compile t) sqs
+  | BTop2 q => top2_check q
   end.
 
 (** *** The leaves of a [reduce_dot]: a word squared, or a pair of words *)
@@ -164,6 +166,7 @@ Fixpoint acheck (b : blk) (A : aval) : option aval :=
           end
       | None => None
       end
+  | BTop2 q => match aget_path q A with Some (AWord h _) => if h <? 2 ^ 254 then Some AUnit else None | _ => None end
   end.
 
 (** ** Soundness *)
@@ -277,12 +280,21 @@ Proof.
       apply mod_mul_add; [apply fe_congr; exact HAf | apply fe_congr; exact HAf | exact IHf].
 Qed.
 
+Lemma top2_check_unit w q v r : eval w (top2_check q) v = Some r -> r = VUnit.
+Proof.
+  unfold top2_check. cbn [eval].
+  destruct (eval w (at_path (q ++ repeat false 7) Iden) v) as [x|]; [|discriminate].
+  destruct (jet_sem Or1 x) as [y|]; [|discriminate].
+  destruct (jet_sem Complement1 y) as [z|]; [|discriminate].
+  cbn [jet_sem]. destruct z; try discriminate; destruct z; try discriminate; congruence.
+Qed.
+
 Theorem acheck_sound rho w b : forall A R v,
   acheck b A = Some R -> matches rho v A ->
   exists r, eval w (compile b) v = Some r /\ matches rho r R.
 Proof.
   pose proof p_bounds. pose proof p_s_bounds. pose proof p_lt_ps.
-  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs];
+  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs | q];
     intros A R v Hc Hm; cbn [acheck compile] in *.
   - destruct (matches_path rho q v A R Hm Hc) as [x [Hx HR]].
     exists x. rewrite eval_at_path, Hx. split; [reflexivity | exact HR].
@@ -343,6 +355,12 @@ Proof.
     change (zsum (map lhi (l :: als))) with (lhi l + zsum (map lhi als)) in HRb.
     exists (encode 8 S). split; [exact HR|]. exists S. unfold mword.
     split; [reflexivity | split; [lia | split; [lia | rewrite HRf; exact Hf]]].
+  - destruct (aget_path q A) as [[h f| |]|] eqn:Eq; try discriminate.
+    destruct (h <? 2 ^ 254) eqn:E; [|discriminate]. apply Z.ltb_lt in E. injection Hc as <-.
+    destruct (matches_path rho q v A _ Hm Eq) as [x [Hx [X [-> [HX [HXw _]]]]]].
+    assert (Hs : succeeds w (top2_check q) v) by (apply (top2_check_succeeds w q v X); [exact Hx | lia | lia]).
+    unfold succeeds in Hs. destruct (eval w (top2_check q) v) as [r|] eqn:Er; [|contradiction].
+    exists r. split; [reflexivity|]. exact (top2_check_unit w q v r Er).
 Qed.
 
 (** A function's lemma: its IR, checked on an abstract input. *)
@@ -358,3 +376,61 @@ Fixpoint his (A : aval) : list Z :=
 (** n words with the given bounds, the variables v0, v0 + 1, ..., packed as [dsl.words] packs them. *)
 Definition ws (hs : list Z) (v0 : nat) : aval :=
   balanced APair AUnit (map (fun ih => AWord (snd ih) (PVar (v0 + fst ih)%nat)) (combine (seq 0 (length hs)) hs)).
+
+(** ** Weakening: a result read under another valuation
+
+    [weaken_ok rho rho' A B]: B has A's shape, each bound at least A's, and each field element of
+    B under [rho'] equal in F_p to A's under [rho].  A step's result, checked under the input's
+    valuation, is then the next state, with the state variables valued by the step's spec. *)
+
+Fixpoint weaken_ok (rho rho' : nat -> Z) (A B : aval) : Prop :=
+  match A, B with
+  | AWord h f, AWord h' f' => h <= h' /\ eqp (pden rho f) (pden rho' f')
+  | APair a1 a2, APair b1 b2 => weaken_ok rho rho' a1 b1 /\ weaken_ok rho rho' a2 b2
+  | AUnit, AUnit => True
+  | _, _ => False
+  end.
+
+Lemma matches_weaken rho rho' : forall A B r,
+  matches rho r A -> weaken_ok rho rho' A B -> matches rho' r B.
+Proof.
+  induction A as [h f | a1 IH1 a2 IH2 |]; intros B r Hm Hw; destruct B as [h' f' | b1 b2 |];
+    cbn [weaken_ok] in Hw; try contradiction.
+  - destruct Hw as [Hh Hf]. destruct Hm as [X [-> [HX [HXw HXf]]]].
+    exists X. unfold mword. split; [reflexivity | split; [lia | split; [exact HXw|]]].
+    rewrite HXf. exact Hf.
+  - destruct r; cbn [matches] in Hm |- *; try contradiction. destruct Hm, Hw.
+    split; [eapply IH1 | eapply IH2]; eassumption.
+  - exact Hm.
+Qed.
+
+(** ** Guards: what a successful run says about its input
+
+    [acheck] needs a checked word within 2^254 ([BTop2]); the other way, a run that succeeds has
+    passed its checks.  [guards b] are the paths of the checks that run on b's input itself:
+    those of [BTop2], of [BPair]'s two halves, and of the first part of a [BComp] (a [let], or
+    [Sym.seq]'s checks). *)
+
+Fixpoint guards (b : blk) : list (list bool) :=
+  match b with
+  | BTop2 q => [q]
+  | BPair a c => guards a ++ guards c
+  | BComp a _ => guards a
+  | _ => []
+  end.
+
+Definition below_254 (v : value) (q : list bool) : Prop :=
+  forall X, get_path q v = Some (encode 8 X) -> 0 <= X < 2 ^ 256 -> X < 2 ^ 254.
+
+Lemma guards_sound w b : forall v r,
+  eval w (compile b) v = Some r -> Forall (below_254 v) (guards b).
+Proof.
+  induction b; intros v r He; cbn [guards compile] in *; try apply Forall_nil.
+  - cbn [eval] in He. destruct (eval w (compile b1) v) as [x|] eqn:E1; [|discriminate].
+    destruct (eval w (compile b2) v) as [y|] eqn:E2; [|discriminate].
+    apply Forall_app. split; [eapply IHb1 | eapply IHb2]; eassumption.
+  - cbn [eval] in He. destruct (eval w (compile b1) v) as [x|] eqn:E1; [|discriminate].
+    eapply IHb1. exact E1.
+  - constructor; [|constructor]. intros X Hq HX.
+    apply (top2_check_succeeds w q v X Hq HX). unfold succeeds. congruence.
+Qed.

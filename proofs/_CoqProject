@@ -13,6 +13,7 @@ theories/Examples/FpMulCorrect.v
 theories/Generated/Functions.v
 theories/Functions/Words.v
 theories/Cert/IR.v
+theories/Cert/Zp.v
 theories/Pairing/Bounds.v
 theories/Cert/Decompile.v
 theories/Functions/Eval.v

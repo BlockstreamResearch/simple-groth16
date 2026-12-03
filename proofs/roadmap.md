@@ -32,6 +32,11 @@ level below, never from its code.
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
 - **Next step:** `setup`, which discharges what `main_loop_ok` still takes (and gives ht0).
+  Where: in `../build/proofs/main.simpl`, `main` (the last line) is `comp w_in (...)`; its long prefix (the
+  checks, powers of z, `EVAL`s, tau, up to `n1488`) is setup, which builds the loop's start state, and `n10848`
+  (= `main_loop_last`) runs on it. After the loop: the 10 `QCHUNK`s (Q(z)), `n10965` (a_i < r), then
+  `n10970`/`n10974` (final). Start by importing `main`'s prefix up to `n1488` (`simpl2rocq.py --only`) and stating
+  what its output is: `linv acc0 ht0 S0` with acc0 = ((s0, []), (0, 0)) as in `Horner.combine_relations`.
   (1), (2) Done: every step, and the leaves and constants (`main_loop_ok`). Left of them: `m1_ok`, `mo = (m1, X)`,
   `0 <= X < 2^256` and the initial `linv acc0 S0` come from `setup` (with P, B, C, a_c, tau of `values_of`);
   `leaves_typed w` stays an assumption about the witness (Simplicity's type check, or the model gains types).

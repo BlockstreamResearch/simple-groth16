@@ -81,8 +81,6 @@ Qed.
 
 (** ** The values *)
 
-Definition lwit (s : lstep) : term := match s with LShared wn _ _ => wn | LOwn wn _ => wn end.
-Definition leafv (w : env) (n : nat) : option value := eval w (lwit (nth n main_loop (LOwn Unit Unit))) VUnit.
 Definition dec (x : value) : Z := match decode 8 x with Some y => y | None => 0 end.
 
 Definition lam_of (c : bool) (o : option value) : fp2 :=
@@ -251,10 +249,12 @@ Section Leaves.
     intros Ht HX Hm1. apply steps_ok; [exact (leaf_ok_all Ht) | exact HX | exact Hm1 | wl_tac ..].
   Qed.
 
-  (** So a run of the loop that succeeds ends in [Relations]' state at z, with se and so its Horner sums. *)
-  Theorem main_loop_ok m1 a S0 acc0 S :
+  (** So a run of the loop that succeeds ends in [Relations]' state at z, with se and so its Horner sums, and h
+      the transcript of the 88 leaves. *)
+  Theorem main_loop_ok m1 a S0 acc0 ht0 S :
     leaves_typed w -> 0 <= X < 2 ^ 256 -> m1_ok z v m1 ->
-    eval w (Take (Take Iden)) a = Some S0 -> linv z r v cm cp (VPair m1 (encode 8 X)) acc0 S0 ->
-    eval w main_loop_last a = Some S -> linv z r v cm cp (VPair m1 (encode 8 X)) (fold_left (pstep z r v LINES cm cp) ksteps acc0) S.
+    eval w (Take (Take Iden)) a = Some S0 -> linv z r v cm cp (VPair m1 (encode 8 X)) acc0 ht0 S0 ->
+    eval w main_loop_last a = Some S ->
+    linv z r v cm cp (VPair m1 (encode 8 X)) (fold_left (pstep z r v LINES cm cp) ksteps acc0) (fold_left (tstep w) ksteps ht0) S.
   Proof. intros Ht HX Hm1. apply loop_inv, (main_steps_ok m1 Ht HX Hm1). Qed.
 End Leaves.

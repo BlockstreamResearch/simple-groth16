@@ -30,18 +30,20 @@ Section WinLoop.
     Forall wok l -> acheck fin (fin_in (length l)) = Some R -> fin_ok l R -> 0 <= X < 2 ^ 256 ->
     wleaf_ok k kd l d -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) k.
   Proof.
-    intros En Ek Hkd Hc Hl Hchk Hfo HX Hleaf [[s rels] [se so]] S S' Hinv Hev.
+    intros En Ek Hkd Hc Hl Hchk Hfo HX Hleaf [[s rels] [se so]] ht S S' Hinv Hev.
     rewrite En in Hev. cbn [step_eval] in Hev.
     destruct (eval w wn VUnit) as [lf|] eqn:El; [|discriminate Hev].
+    assert (Hlv : leafv w k = Some lf) by (unfold leafv; rewrite En; exact El).
     destruct (Hleaf _ _ lf En El) as [Hw (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc)].
     unfold linv in Hinv. cbn [fst snd] in Hinv.
-    destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hst & Hrun & Hrest).
+    destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & -> & Hst & Hrun & Hrest).
     destruct (Hlc se so s) as [Hlf Hd].
     destruct (step_wa_ok w z r v lines COMMIT cm cp k kd s rels se so st h ra rc cpw cmw xbw ybw m1 X
                 lam a1 a2 d S' b0 b1 b2 b3 b4 b5 l fin R Hkd Hc Ha Hw Hl Hchk Hfo HX Hst Hrun Hrest Hlf Hd Hev)
-      as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
+      as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
     rewrite Ek, (pstep_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrels Hc).
-    unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
+    unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
+    split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Hc; exact Hh|]. split; [exact Hst2|].
     split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
   Qed.
 
@@ -66,18 +68,20 @@ Section WinLoop.
     Forall wok l -> acheck fin (fin_inF (length l)) = Some R -> fin_okF l R -> 0 <= X < 2 ^ 256 ->
     wleaf_ok k kd l d -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) k.
   Proof.
-    intros En Ek Hkd Hm1 Hc Hl Hchk Hfo HX Hleaf [[s rels] [se so]] S S' Hinv Hev.
+    intros En Ek Hkd Hm1 Hc Hl Hchk Hfo HX Hleaf [[s rels] [se so]] ht S S' Hinv Hev.
     rewrite En in Hev. cbn [step_eval] in Hev.
     destruct (eval w wn VUnit) as [lf|] eqn:El; [|discriminate Hev].
+    assert (Hlv : leafv w k = Some lf) by (unfold leafv; rewrite En; exact El).
     destruct (Hleaf _ _ lf En El) as [Hw (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc)].
     unfold linv in Hinv. cbn [fst snd] in Hinv.
-    destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hst & Hrun & Hrest).
+    destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & -> & Hst & Hrun & Hrest).
     destruct (Hlc se so s) as [Hlf Hd].
     destruct (step_wf_ok w z r v lines COMMIT cm cp k kd s rels se so st h ra rc cpw cmw xbw ybw m1 X
                 lam a1 a2 d S' b0 b1 b2 b3 b4 b5 l fin R Hkd Hm1 Hc Ha Hw Hl Hchk Hfo HX Hst Hrun Hrest Hlf Hd Hev)
-      as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
+      as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
     rewrite Ek, (pstep_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrels Hc).
-    unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
+    unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
+    split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Hc; exact Hh|]. split; [exact Hst2|].
     split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
   Qed.
 

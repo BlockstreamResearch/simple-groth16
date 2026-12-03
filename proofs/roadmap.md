@@ -22,10 +22,16 @@ level below, never from its code.
   equation, tables `wok`, `acheck`, `fin_ok` by `fin_tac`), `Main/WinLoop.v` (`win_step_ok`, `step39_ok` ..
   `step76_ok`: `step_ok` with `mo = VPair m1 (encode 8 X)`, given `0 <= X < 2^256` and `wleaf_ok k kd l d`).
 - **Next step:** discharge what `loop_inv` still takes, then the transcript.
-  (1) F1, F2 (steps 86, 87, `body_of n8799`, `body_of n10848`): `step_ok` for each. No base; F1 reads X_1, Y_1
-  and F2 X_B·FROB2 (`DERIVED`) from run_rest's `more` (so `mo` must expose X_1, Y_1 as well as m1, X; extend
-  `restv` or add an F-specific matches premise; F2's X2 is a `mul_const` like `n1501`). They must give `gfac`
-  with `kd = KF1`/`KF2` (check `Relations.step` for those kinds: `gfac`'s odd-length rX factor).
+  (1) F1, F2 (steps 86, 87, `body_of n8799`, `body_of n10848`; 5 and 7 windows): `step_ok` for each. Same
+  `wbody` outline as A± (`win_gs`, `win_fin`, `win_d` of `WinSteps` extract them), but the window env has no
+  base: `envF = ((at [F;T;T;T;T], at [F;T;F;T;F;F;F]), (at [F;T;F;T;F;F;T], at [F;T;F;F;F;F;F;T]))`, i.e.
+  `((X, Z1), (Z2, ZT))` against A±'s `(((X, Z1), Z2), (ZT, base))`; so the digit paths are `[T;F;F] ++ q`
+  (q: 5 bits of the same X, continuing A±'s) and the window args `((at [T;F;T], at [T;T;F]), (at [T;T;T], at [F]))`.
+  `gbase KF* = (1, 1)` already. Needed: F variants of `wenv`, `wargs`, `wcall`, `env_abs`/`fin_in` (no PVar 4, 5:
+  frho without B0, B1), `wfac_ok`, `fin_ok`, then `step_wf_ok` as `step_wa_ok` with `Relations.step`'s KF branch
+  (N, D unchanged; Q = `step_point (vB v) KF1/KF2`). qy: F1 `at [F;T;T;T;F]` (X_1, Y_1 in `more`?), F2
+  `Pair n8807 (at [F;T;T;F;T;T])` with `n8807 = Comp (Pair n8804 n8806) ScalarAdd`. So `mo` must expose
+  more than `(m1, X)`: read run_rest's layout (`Bodies.v`: "(X_1, Y_1, the inputs)") before changing `mo`.
   Then `wleaf_ok k` for the 5 window steps (it includes `nth k (vwin v) [] = wins_of l_k X`, which `values`
   must be defined to satisfy) alongside (2).
   (2) `leaf_ok n` for the shared steps: define `values` from the witness (λ, a of leaf k as `fe` of its words,

@@ -30,13 +30,16 @@ level below, never from its code.
   Values: `Main/Values.v`: `LINES` (each step's constant, 4 words below p, as `wentry`, by computation),
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
-- **Next step:** discharge what `loop_inv` still takes, then the transcript.
+  Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below).
+- **Next step:** the transcript (3), then `setup`, which discharges what `main_loop_ok` still takes.
   (1), (2) Done: every step, and the leaves and constants (`main_loop_ok`). Left of them: `m1_ok`, `mo = (m1, X)`,
   `0 <= X < 2^256` and the initial `linv acc0 S0` come from `setup` (with P, B, C, a_c, tau of `values_of`);
   `leaves_typed w` stays an assumption about the witness (Simplicity's type check, or the model gains types).
   (3) The transcript: put h in `linv` as `sha_leaf`/`sha64` folded over the leaves (the step lemmas already give
   each step's h').
-  (4) Relate the final se, so to `combine_rels` (a Horner lemma over `parities COMMIT`).
+  (4) Done: `Main/Horner.v`: `horner_loop` (after the loop, se and so are `combine_rels`' even and odd sums over
+  the steps' relations, in F_p) and `combine_relations` (`combine_rels` of `relations` at z is so r^2 + R3 +
+  r z ((se r^2 + R1) r^2 + R2), R1 .. R3 the last three relations, as `final` computes it).
   Then `setup` (it gives the initial state: `linv acc0 S0` with N, D = c_m, c_p and x, y = B at z), `final`, the
   input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
 - **Planned after M7:** Groth16's own soundness, Level A (M9–M11), on MathComp (see **Libraries**). Not

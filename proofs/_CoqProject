@@ -30,6 +30,7 @@ theories/Main/Loop.v
 theories/Main/Bodies.v
 theories/Main/StepOk.v
 theories/Main/LoopInv.v
+theories/Main/Horner.v
 theories/Main/Windows.v
 theories/Main/WindowsF.v
 theories/Main/WinStep.v

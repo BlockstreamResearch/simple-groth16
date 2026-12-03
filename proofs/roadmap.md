@@ -31,23 +31,29 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
-- **Next step:** `setup`, which discharges what `main_loop_ok` still takes (and gives ht0).
-  Where: in `../build/proofs/main.simpl`, `main` (the last line) is `comp w_in (...)`; its long prefix (the
-  checks, powers of z, `EVAL`s, tau, up to `n1488`) is setup, which builds the loop's start state, and `n10848`
-  (= `main_loop_last`) runs on it. After the loop: the 10 `QCHUNK`s (Q(z)), `n10965` (a_i < r), then
-  `n10970`/`n10974` (final). Start by importing `main`'s prefix up to `n1488` (`simpl2rocq.py --only`) and stating
-  what its output is: `linv acc0 ht0 S0` with acc0 = ((s0, []), (0, 0)) as in `Horner.combine_relations`.
-  (1), (2) Done: every step, and the leaves and constants (`main_loop_ok`). Left of them: `m1_ok`, `mo = (m1, X)`,
-  `0 <= X < 2^256` and the initial `linv acc0 S0` come from `setup` (with P, B, C, a_c, tau of `values_of`);
-  `leaves_typed w` stays an assumption about the witness (Simplicity's type check, or the model gains types).
-  (3) Done: `linv acc ht S` says S's h is `Some`-equal to ht, and `step_ok` advances ht by `tstep` (`LoopInv.v`:
+- **Next step:** `setup_core`'s value (`Main/Setup.v`). Done so far: `Generated/MainSetup.v` is main's part before
+  the loop (`main_setup`, path 2112111 of `main`, cut out by `simpl2rocq.py --sub`, since `main` itself also uses
+  `sig_all_hash` (M7b); once the model has it, check `main`'s part at that path is `main_setup` by reflexivity);
+  `setup_start`: the loop starts on ((st, h), run) from `setup_core`'s ((st, run), end) and `n1488`'s h, and
+  a_c passes `TOP2`. The model now has the `sha_256_block` jet (main's final check uses it).
+  To do: `setup_core` is `chain`'s lets (`pairing.py: setup`): each layer is `comp (pair L iden) rest`.
+  Prove a layer lemma (eval (Comp (Pair L Iden) R) x = eval R (VPair l x)), then per layer:
+  the F_p layers (normalize; z^2 .. z^16; zeta, -z, t1, t2; r^2, t3, ...; X_B, Y_B at zeta, ...) by
+  `decompile` + `acheck`; the 7 `EVAL` calls (a_c at z^2, t1s, t2s, t3s, tau) by `Functions/Eval.v`; the on-curve
+  check layer (its value is unit; `zero_check_spec`, `eq_check_spec` give the curve facts, for later); final's
+  packing (start = (cm, cp, 0, X_B, Y_B), 0; run; the END values pn, -pd, ... with tau by `select_const`, 66
+  `case`s: only `final` needs these). The goal: `linv acc0 ht0 S0` with acc0 = ((s0, []), (0, 0)) as in
+  `Horner.combine_relations`, ht0 = `n1488`'s value, and m1_ok, `0 <= X < 2^256` for `main_loop_ok`.
+  Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
+  an assumption about the witness (Simplicity's type check, or the model gains types).
+  (3) `linv acc ht S` says S's h is `Some`-equal to ht, and `step_ok` advances ht by `tstep` (`LoopInv.v`:
   step n's leaf `leafv w n` absorbed by `sha64`, or `sha_leaf` if it commits); so `loop_inv` and `main_loop_ok`
   end with h = `fold_left (tstep w) ksteps ht0`. What those bytes are (the transcript ρ hashes) is for `final`.
-  (4) Done: `Main/Horner.v`: `horner_loop` (after the loop, se and so are `combine_rels`' even and odd sums over
+  (4) `Main/Horner.v`: `horner_loop` (after the loop, se and so are `combine_rels`' even and odd sums over
   the steps' relations, in F_p) and `combine_relations` (`combine_rels` of `relations` at z is so r^2 + R3 +
   r z ((se r^2 + R1) r^2 + R2), R1 .. R3 the last three relations, as `final` computes it).
-  Then `setup` (it gives the initial state: `linv acc0 S0` with N, D = c_m, c_p and x, y = B at z), `final`, the
-  input check `n10965` (x < r), and the binding (needs `sig_all_hash`, M7b).
+  Then, after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)), `n10965` (a_i < r), `n10970`/`n10974`
+  (`final`: the zero check and the two hashes, with `sha_256_block`), and the binding (needs `sig_all_hash`, M7b).
 - **Planned after M7:** Groth16's own soundness, Level A (M9–M11), on MathComp (see **Libraries**). Not
   started; it does not change M1–M7b.
 - **Background:** [README.md](README.md) (how to run, what is proven, the trusted base), simple-groth16's

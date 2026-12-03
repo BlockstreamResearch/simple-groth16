@@ -3,7 +3,7 @@
     [pstep] is [Relations.step] with the program's Horner sums: se gains the step's slope relation and so its
     committed value's, as [STEP_D_], [STEP_D] and [STEP_A] add them.  [linv acc S]: the loop state S is
     (((N, D, se, x, y), so), h), ((run_any, run_commit), run_rest)) with its words matching acc under [sval],
-    and c_p, c_m, X_B, Y_B of run_rest under [restv].
+    and c_p, c_m, X_B, Y_B of run_rest under [restv]; run_rest's last part is mo, which no step changes.
 
     [loop_inv]: if every step keeps [linv] ([step_ok]), a run of the loop that succeeds ends in a state
     matching [Relations]' fold over [STEPS].  [shared_step_ok]: the 81 steps with a shared body keep it,
@@ -55,7 +55,7 @@ Proof.
 Qed.
 
 Section Loop.
-  Variables (w : env) (z r : Z) (v : values) (lines : list (fp2 * fp2)) (cm cp : Z).
+  Variables (w : env) (z r : Z) (v : values) (lines : list (fp2 * fp2)) (cm cp : Z) (mo : value).
 
   Definition lacc : Type := (lstate (num_ring z) * list Z) * (Z * Z).
 
@@ -67,8 +67,8 @@ Section Loop.
 
   Definition linv (acc : lacc) (S : value) : Prop :=
     let s := fst (fst acc) in let se := fst (snd acc) in let so := snd (snd acc) in
-    exists st h ra rc cpw cmw xbw ybw more,
-      S = VPair (VPair st h) (VPair (VPair ra rc) (rest cpw cmw xbw ybw more)) /\
+    exists st h ra rc cpw cmw xbw ybw,
+      S = VPair (VPair st h) (VPair (VPair ra rc) (rest cpw cmw xbw ybw mo)) /\
       matches (sval z r se so s v) st step_state /\
       matches (sval z r se so s v) (VPair ra rc) step_run /\
       matches (restv z cm cp v) (VPair (VPair cpw cmw) (VPair xbw ybw)) (ws [KB; KB; KB; KB] 0).
@@ -142,42 +142,42 @@ Section Loop.
     destruct (eval w wn VUnit) as [l|] eqn:El; [|discriminate Hev].
     destruct (eval w d VUnit) as [c|] eqn:Ec; [|discriminate Hev].
     destruct (Hleaf wn d b l c En El Ec) as [Hw Hlc].
-    unfold linv in Hinv. cbn [fst snd] in Hinv. destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & more & -> & Hst & Hrun & Hrest).
+    unfold linv in Hinv. cbn [fst snd] in Hinv. destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hst & Hrun & Hrest).
     destruct (nth n STEPS KD) as [| | | |] eqn:Ek, (nth n COMMIT false) eqn:Ec'; cbn [step_kind_ok] in Hk;
       try contradiction; subst b.
     - (* KD, committed: n1523 *)
       destruct Hlc as (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc).
       destruct (Hlc se so s) as [Hl Hd].
-      destruct (step_dc_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw more)
+      destruct (step_dc_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw mo)
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hl Hd Hev)
         as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
-      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw, more. split; [reflexivity|]. split; [exact Hst2|].
+      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
     - (* KD, not committed: n1490 *)
       destruct (Hlc se s) as [Hl Hd].
-      destruct (step_d_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw more)
+      destruct (step_d_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw mo)
                   l c S' Ec' Hw Hst Hrun Hl Hd Hev) as (slope & st2 & h' & Hrels & _ & -> & Hst2).
       rewrite (pstep_one _ _ _ _ _ _ _ Hrels Ec').
-      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw, more. split; [reflexivity|]. split; [exact Hst2|].
+      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
     - (* KAp: n1515 *)
       destruct Hlc as (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc).
       destruct (Hlc se so s) as [Hl Hd].
-      destruct (step_ap_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw more
+      destruct (step_ap_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw mo
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hrest Hl Hd Hev)
         as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
-      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw, more. split; [reflexivity|]. split; [exact Hst2|].
+      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
     - (* KAm: n1505 *)
       destruct Hlc as (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc).
       destruct (Hlc se so s) as [Hl Hd].
-      destruct (step_am_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw more
+      destruct (step_am_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw mo
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hrest Hl Hd Hev)
         as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
-      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw, more. split; [reflexivity|]. split; [exact Hst2|].
+      unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
   Qed.
 End Loop.

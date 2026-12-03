@@ -1,0 +1,62 @@
+(** * The five addition steps with windows keep the loop's invariant
+    run_rest's last part is [mo = VPair m1 (encode 8 X)]: X is the scalar whose digits select every window.
+    [wleaf_ok k kd l d]: what own step k's leaf and line constants d give, and that its windows in [vwin] are
+    the tables at X's digits (proven later, as [leaf_ok]).  [win_step_ok]: such a step keeps [linv], from
+    [step_wa_ok]; [step39_ok] .. [step76_ok] are its instances with [WinSteps]' l, fin and R. *)
+From Stdlib Require Import ZArith List Lia.
+From Groth16 Require Import Simplicity.Value Simplicity.Term Arith.Constants Arith.Blocks.
+From Groth16 Require Import Cert.Zp Cert.IR Pairing.Bounds Pairing.Relations Pairing.Bridge.
+From Groth16 Require Import Generated.Functions Functions.StepD Functions.StepA Generated.MainLoop Generated.MainSteps.
+From Groth16 Require Import Main.Steps Main.Loop Main.StepOk Main.LoopInv Main.Windows Main.WinStep Main.WinSteps.
+Import ListNotations.
+Open Scope Z_scope.
+
+Section WinLoop.
+  Variables (w : env) (z r : Z) (v : values) (lines : list (fp2 * fp2)) (cm cp : Z) (m1 : value) (X : Z).
+
+  Definition wleaf_ok (k : nat) (kd : kind) (l : list (list bool * term)) (d : term) : Prop :=
+    forall wn b lf, nth k main_loop (LOwn Unit Unit) = LOwn wn b -> eval w wn VUnit = Some lf ->
+      nth k (vwin v) [] = wins_of l X /\
+      exists lam a1 a2 b0 b1 b2 b3 b4 b5, lf = VPair lam (VPair a1 a2) /\
+        nth k (va v) [] = [b0; b1; b2; b3; b4; b5] /\
+        forall se so s,
+          matches (stepa_val z r se so cm cp kd s v lines k) lf (step_leaf (2 ^ 256 - 1)) /\
+          forall y c, eval w d y = Some c -> matches (stepa_val z r se so cm cp kd s v lines k) c (ws (repeat (p - 1) 4) 33).
+
+  Theorem win_step_ok k kd wn l fin R d :
+    nth k main_loop (LOwn Unit Unit) = LOwn wn (wbody (qyt kd) (Comp (envA (bqt kd)) (wfac l fin)) d) ->
+    nth k STEPS KD = kd -> kd = KAm \/ kd = KAp -> nth k COMMIT false = true ->
+    Forall wok l -> acheck fin (fin_in (length l)) = Some R -> fin_ok l R -> 0 <= X < 2 ^ 256 ->
+    wleaf_ok k kd l d -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) k.
+  Proof.
+    intros En Ek Hkd Hc Hl Hchk Hfo HX Hleaf [[s rels] [se so]] S S' Hinv Hev.
+    rewrite En in Hev. cbn [step_eval] in Hev.
+    destruct (eval w wn VUnit) as [lf|] eqn:El; [|discriminate Hev].
+    destruct (Hleaf _ _ lf En El) as [Hw (lam & a1 & a2 & b0 & b1 & b2 & b3 & b4 & b5 & -> & Ha & Hlc)].
+    unfold linv in Hinv. cbn [fst snd] in Hinv.
+    destruct Hinv as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hst & Hrun & Hrest).
+    destruct (Hlc se so s) as [Hlf Hd].
+    destruct (step_wa_ok w z r v lines COMMIT cm cp k kd s rels se so st h ra rc cpw cmw xbw ybw m1 X
+                lam a1 a2 d S' b0 b1 b2 b3 b4 b5 l fin R Hkd Hc Ha Hw Hl Hchk Hfo HX Hst Hrun Hrest Hlf Hd Hev)
+      as (slope & crel & st2 & h' & Hrels & _ & -> & _ & Hst2).
+    rewrite Ek, (pstep_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrels Hc).
+    unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|]. split; [exact Hst2|].
+    split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
+  Qed.
+
+  Ltac win_tac body ok chk fo :=
+    intros; eapply win_step_ok;
+    [ rewrite <- body; reflexivity | vm_compute; reflexivity | auto | reflexivity
+    | exact ok | exact chk | exact fo | assumption | assumption ].
+
+  Theorem step39_ok : 0 <= X < 2 ^ 256 -> wleaf_ok 39 KAm l39 d39 -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) 39.
+  Proof. win_tac body39 ok39 chk39 fin39_ok. Qed.
+  Theorem step46_ok : 0 <= X < 2 ^ 256 -> wleaf_ok 46 KAm l46 d46 -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) 46.
+  Proof. win_tac body46 ok46 chk46 fin46_ok. Qed.
+  Theorem step52_ok : 0 <= X < 2 ^ 256 -> wleaf_ok 52 KAm l52 d52 -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) 52.
+  Proof. win_tac body52 ok52 chk52 fin52_ok. Qed.
+  Theorem step67_ok : 0 <= X < 2 ^ 256 -> wleaf_ok 67 KAp l67 d67 -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) 67.
+  Proof. win_tac body67 ok67 chk67 fin67_ok. Qed.
+  Theorem step76_ok : 0 <= X < 2 ^ 256 -> wleaf_ok 76 KAm l76 d76 -> step_ok w z r v lines cm cp (VPair m1 (encode 8 X)) 76.
+  Proof. win_tac body76 ok76 chk76 fin76_ok. Qed.
+End WinLoop.

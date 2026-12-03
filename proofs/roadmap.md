@@ -9,18 +9,25 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after the loop induction over its 81 shared steps (commit `8aad549`).
+- **Stopped at:** M5 on `main`, after the 5 addition steps with windows (commits `fd4b25b` .. this one).
   Proven: the loop's shape (`Main/{Steps,Loop}.v`: 88 steps rebuild the program, step kinds, commits); the shared
   bodies (`Main/Bodies.v`); each shared step keeps the invariant (`Main/StepOk.v`: `step_d_ok`, `step_dc_ok`,
   `step_ap_ok`, `step_am_ok`, with `n1501_neg`: `n1501` is −Y_B); the induction (`Main/LoopInv.v`): `loop_inv`
   (if every step keeps `linv`, a run of the loop that succeeds ends in a state matching `fold_left pstep ksteps`,
   i.e. `Relations.step`'s fold at z with se, so the program's Horner sums) and `shared_step_ok` (the shared steps
-  keep `linv`, given `leaf_ok n`).
+  keep `linv`, given `leaf_ok n`). `linv` now fixes run_rest's last part to a section variable `mo`.
+  Windows: `Main/Windows.v` (one window: `wcall_ok` = `select_const` + `T6`; κ at ζ; `wfac_ok`: κ, the windows,
+  then fin's products by `acheck`; `t6_wf`: T6's results are `wf1`/`wf2` at z), `Main/WinStep.v` (`step_wa_ok`:
+  an A± step with windows keeps the state, given `fin_ok l R`), `Main/WinSteps.v` (steps 39, 46, 52, 67, 76: body
+  equation, tables `wok`, `acheck`, `fin_ok` by `fin_tac`), `Main/WinLoop.v` (`win_step_ok`, `step39_ok` ..
+  `step76_ok`: `step_ok` with `mo = VPair m1 (encode 8 X)`, given `0 <= X < 2^256` and `wleaf_ok k kd l d`).
 - **Next step:** discharge what `loop_inv` still takes, then the transcript.
-  (1) The 7 window steps (39, 46, 52, 67, 76: A± with windows; 86 F1; 87 F2): `step_ok n` for each. Their own
-  bodies (`body_of n2502` ...) compute g_N, g_D by `win_factors` (`select_const` on the input's digits, `T6`,
-  `prod`), then call `STEP_A`; F1 reads X_1, Y_1 and F2 X_B·FROB2 (`DERIVED`) from run_rest, which `linv` must then
-  also cover (extend `restv` to X_1, Y_1; F2's X2 is a `mul_const` like `n1501`). They must give `gfac`.
+  (1) F1, F2 (steps 86, 87, `body_of n8799`, `body_of n10848`): `step_ok` for each. No base; F1 reads X_1, Y_1
+  and F2 X_B·FROB2 (`DERIVED`) from run_rest's `more` (so `mo` must expose X_1, Y_1 as well as m1, X; extend
+  `restv` or add an F-specific matches premise; F2's X2 is a `mul_const` like `n1501`). They must give `gfac`
+  with `kd = KF1`/`KF2` (check `Relations.step` for those kinds: `gfac`'s odd-length rX factor).
+  Then `wleaf_ok k` for the 5 window steps (it includes `nth k (vwin v) [] = wins_of l_k X`, which `values`
+  must be defined to satisfy) alongside (2).
   (2) `leaf_ok n` for the shared steps: define `values` from the witness (λ, a of leaf k as `fe` of its words,
   assuming the witness values have their declared types) and `lines` from the step constants (`LShared _ d _`:
   `Comp Unit (Const 10 x)`, 4 words below p, by computation; window steps: the constant inside the body).

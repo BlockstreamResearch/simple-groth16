@@ -69,6 +69,13 @@ def main(argv: list[str]) -> None:
         f'Example node_root : run_adds [(5%nat, {z(sig)}); (5%nat, {z(c)})] = Some (encode 8 {root}).\n'
         'Proof. vm_compute. reflexivity. Qed.\n'
     )
+    # sha_256_block: one block from the IV is SHA-256 of a message that fits in it, padded
+    blk = b'abc' + b'\x80' + bytes(52) + (24).to_bytes(8, 'big')
+    lines.append(
+        '(** [sha_256_block] from the IV on the padded block of "abc": its SHA-256. *)\n'
+        f'Example block_0 : jet_sem Sha256Block (VPair (encode 8 IV) (encode 9 {z(blk)})) = Some (encode 8 {z(hashlib.sha256(b"abc").digest())}).\n'
+        'Proof. vm_compute. reflexivity. Qed.\n'
+    )
     with open(argv[1], 'w') as f:
         f.write('\n'.join(lines))
 

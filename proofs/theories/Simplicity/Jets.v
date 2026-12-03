@@ -20,7 +20,8 @@ Inductive jet : Type :=
 | Verify
 | Sha256Ctx8Init
 | Sha256Ctx8Add (n : nat)  (* sha_256_ctx_8_add_(2^n): adds 2^n bytes *)
-| Sha256Ctx8Finalize.
+| Sha256Ctx8Finalize
+| Sha256Block.             (* sha_256_block: TWO^256 × TWO^512 -> TWO^256, one compression *)
 
 (** The secp256k1 field prime and group order: the moduli of the [fe_*] and [scalar_*] jets. *)
 Definition p_s : Z := 2 ^ 256 - 2 ^ 32 - 977.
@@ -65,6 +66,11 @@ Definition jet_sem (j : jet) : value -> option value :=
   | Sha256Ctx8Init => sha_init
   | Sha256Ctx8Add n => sha_add n
   | Sha256Ctx8Finalize => sha_finalize
+  | Sha256Block => fun v =>
+      match v with
+      | VPair hv bv => match decode 8 hv, decode 9 bv with Some h, Some b => Some (encode 8 (compress h b)) | _, _ => None end
+      | _ => None
+      end
   end.
 
 (** ** The jets on words *)

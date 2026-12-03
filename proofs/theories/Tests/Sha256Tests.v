@@ -60,3 +60,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** The contract's [sha256_node] on the fixture's leaves: its root. *)
 Example node_root : run_adds [(5%nat, 0x1ecb73d4243684da26c6b81bcfe54081c4ef6b4ebdac19b47355f65b9889ada3); (5%nat, 0x0000000000000000000000000000000000000000000000000000000000000015)] = Some (encode 8 0x5ec064cdc781818d77a2f4a4bf0132e08d97fc5296ae364c40109aafa03acf75).
 Proof. vm_compute. reflexivity. Qed.
+
+(** [sha_256_block] from the IV on the padded block of "abc": its SHA-256. *)
+Example block_0 : jet_sem Sha256Block (VPair (encode 8 IV) (encode 9 0x61626380000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000018)) = Some (encode 8 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad).
+Proof. vm_compute. reflexivity. Qed.

@@ -83,8 +83,8 @@ never from its code.
 Two files run programs instead of proving things about them. They check that the model is right,
 because a proof about a wrong model would be about the wrong program:
 
-- `Tests/Sha256Tests.v`: the SHA-256 jets against Python's hashlib, including the contract's
-  Merkle node on the fixture.
+- `Tests/Sha256Tests.v`: the SHA-256 jets against Python's hashlib (`sha_256_block` too, which main's
+  last check uses), including the contract's Merkle node on the fixture.
 - `Run/RunVerifier.v` (`just prove-run`): the deployed verifier, `groth16_verifier.simpl`, run
   in the model:
   - it accepts the fixture witness, as the Bit Machine does;

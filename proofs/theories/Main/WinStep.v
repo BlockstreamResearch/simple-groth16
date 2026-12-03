@@ -107,14 +107,25 @@ Qed.
 Definition gbase (kd : kind) (cm cp : Z) : Z * Z :=
   match kd with KAp => (cm, cp) | KAm => (cp, cm) | _ => (1, 1) end.
 
+(** A window's two factors, as constants (atoms for [ring]). *)
+Definition wfac1 (z : Z) : fp2 * fp2 -> Z := wf1 z.
+Definition wfac2 (z : Z) : fp2 * fp2 -> Z := wf2 z.
+
+Lemma t6_wfac z x Z1 Z2 ZT K :
+  fe Z1 = z mod p -> fe Z2 = (z * z) mod p -> fe ZT = (z * z * z * (z * z * z) - 9) mod p ->
+  fe K = (fst KAPPA + snd KAPPA * fe ZT) mod p ->
+  eqp (nth 0 (t6_spec (t6v x Z1 Z2 ZT K)) 0) (wfac1 z (wentry x)) /\
+  eqp (nth 1 (t6_spec (t6v x Z1 Z2 ZT K)) 0) (wfac2 z (wentry x)).
+Proof. apply t6_wf. Qed.
+
 Definition gfacb (z : Z) (base : Z * Z) (wins : list (fp2 * fp2)) : Z * Z :=
-  let nd := fold_left (wmul (wf1 z) (wf2 z) z) wins base in
+  let nd := fold_left (wmul (wfac1 z) (wfac2 z) z) wins base in
   if Nat.odd (length wins)
   then (rmul (num_ring z) (fst nd) (rX (num_ring z)), rmul (num_ring z) (snd nd) (rX (num_ring z)))
   else nd.
 
 Lemma gfac_base z kd cm cp wins : gfac z kd cm cp wins = gfacb z (gbase kd cm cp) wins.
-Proof. destruct kd; reflexivity. Qed.
+Proof. unfold gfacb, wfac1, wfac2. destruct kd; reflexivity. Qed.
 
 (** ** What a step's products give: [gfacb] of its windows' entries, from the base (b0, b1)
 

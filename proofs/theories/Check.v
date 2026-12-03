@@ -74,6 +74,11 @@ Print Assumptions step46_ok.
 Print Assumptions step52_ok.
 Print Assumptions step67_ok.
 Print Assumptions step76_ok.
+Goal True. Proof. idtac "win_step_okF, step86_ok, step87_ok (main): the Frobenius steps F1, F2 keep the invariant, given their leaf, constants, windows and, for F1, m1 = psi(B) (m1_ok); steps_ok: so do all 88 steps". Abort.
+Print Assumptions win_step_okF.
+Print Assumptions step86_ok.
+Print Assumptions step87_ok.
+Print Assumptions steps_ok.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

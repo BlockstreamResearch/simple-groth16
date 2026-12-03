@@ -33,6 +33,7 @@ theories/Main/LoopInv.v
 theories/Main/Windows.v
 theories/Main/WindowsF.v
 theories/Main/WinStep.v
+theories/Main/WinStepF.v
 theories/Main/WinSteps.v
 theories/Main/WinLoop.v
 theories/Generated/Samples.v

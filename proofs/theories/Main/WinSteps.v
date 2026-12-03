@@ -1,12 +1,13 @@
-(** * The five addition steps with windows: 39, 46, 52, 76 (A-) and 67 (A+)
+(** * The steps with windows: 39, 46, 52, 76 (A-), 67 (A+), and the Frobenius steps 86 (F1), 87 (F2)
     Each own body is [wbody] of the step's slope inputs, the window factors [wfac l fin] and the step's line
     constants d.  Per step: l (the windows' digit paths and tables), d and fin are read off the body by
     computation ([win_gs], [win_d], [win_fin]); the body equation holds by [reflexivity]; the tables are well
-    formed ([wok]); [acheck] accepts fin; and fin's result is [gfacb] of the windows ([fin_ok], by [fin_tac]). *)
+    formed ([wok]); [acheck] accepts fin; and fin's result is [gfacb] of the windows ([fin_ok], by [fin_tac]).
+    F1, F2 as [WindowsF]: their bytes' paths start one step earlier ([gs_ofF]), [fin_okF] by [fin_tacF]. *)
 From Stdlib Require Import ZArith List Bool Lia Setoid.
 From Groth16 Require Import Simplicity.Value Simplicity.Term Simplicity.Layout Arith.Constants Arith.Blocks.
 From Groth16 Require Import Cert.Zp Cert.IR Cert.Decompile Pairing.Bounds Pairing.Relations Pairing.Bridge.
-From Groth16 Require Import Generated.Functions Generated.MainLoop Functions.T6 Main.Steps Main.Windows Main.WinStep.
+From Groth16 Require Import Generated.Functions Generated.MainLoop Functions.T6 Main.Steps Main.Windows Main.WindowsF Main.WinStep Main.WinStepF.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -16,6 +17,14 @@ Fixpoint gs_of (t : term) : list (list bool * term) :=
   | Comp (Pair (Comp (Comp pth _) tbl) _) _ =>
       match path_of pth with Some q => [(skipn 4 q, tbl)] | None => [] end
   | Pair a b => gs_of a ++ gs_of b
+  | _ => []
+  end.
+
+Fixpoint gs_ofF (t : term) : list (list bool * term) :=
+  match t with
+  | Comp (Pair (Comp (Comp pth _) tbl) _) _ =>
+      match path_of pth with Some q => [(skipn 3 q, tbl)] | None => [] end
+  | Pair a b => gs_ofF a ++ gs_ofF b
   | _ => []
   end.
 
@@ -103,4 +112,44 @@ Section Fin.
   Lemma chk76 : acheck fin76 (fin_in (length l76)) = Some R76. Proof. vm_compute. reflexivity. Qed.
   Lemma ok76 : Forall wok l76. Proof. unfold l76. ok_tac. Qed.
   Lemma fin76_ok : fin_ok l76 R76. Proof. unfold l76. fin_tac R76. Qed.
+  Ltac fin_tacF R :=
+    let z := fresh "z" in let X := fresh "X" in
+    intros z X ? ? ? ? F1 F2 F3 FK;
+    unfold R, frhoF, wins_of, gfacb;
+    cbv [ws balanced bal_fuel combine seq length firstn skipn Nat.div2 Nat.add weaken_ok];
+    cbn [flat_map map app]; rewrite !t6pair_eq;
+    cbn [nth app pden fst snd fold_left wmul Nat.odd Nat.even length negb num_ring rmul rX];
+    repeat match goal with
+           | |- context [nth 0 (t6_spec (t6v ?x _ _ _ _)) 0] =>
+               rewrite (proj1 (t6_wfac z x _ _ _ _ F1 F2 F3 FK))
+           | |- context [nth 1 (t6_spec (t6v ?x _ _ _ _)) 0] =>
+               rewrite (proj2 (t6_wfac z x _ _ _ _ F1 F2 F3 FK))
+           end;
+    split; (split; [vm_compute; congruence|]);
+    try rewrite F1;
+    repeat match goal with
+           | |- context [wfac1 ?zz ?e] => generalize (wfac1 zz e); intro
+           | |- context [wfac2 ?zz ?e] => generalize (wfac2 zz e); intro
+           end;
+    repeat setoid_rewrite mod_eqp; ring.
+
+  Definition l86 := Eval cbv [win_gs body_of n8799 gs_ofF path_of skipn app option_map] in gs_ofF (win_gs (body_of n8799)).
+  Definition d86 := Eval cbv [win_d body_of n8799] in win_d (body_of n8799).
+  Definition fin86 := Eval vm_compute in win_dec (body_of n8799).
+  Lemma body86 : body_of n8799 = wbody (qyF KF1) (Comp envF (wfacF l86 fin86)) d86.
+  Proof. reflexivity. Qed.
+  Definition R86 := Eval vm_compute in match acheck fin86 (fin_inF 5) with Some R => R | None => AUnit end.
+  Lemma chk86 : acheck fin86 (fin_inF (length l86)) = Some R86. Proof. vm_compute. reflexivity. Qed.
+  Lemma ok86 : Forall wok l86. Proof. unfold l86. ok_tac. Qed.
+  Lemma fin86_ok : fin_okF l86 R86. Proof. unfold l86. fin_tacF R86. Qed.
+
+  Definition l87 := Eval cbv [win_gs body_of n10848 gs_ofF path_of skipn app option_map] in gs_ofF (win_gs (body_of n10848)).
+  Definition d87 := Eval cbv [win_d body_of n10848] in win_d (body_of n10848).
+  Definition fin87 := Eval vm_compute in win_dec (body_of n10848).
+  Lemma body87 : body_of n10848 = wbody (qyF KF2) (Comp envF (wfacF l87 fin87)) d87.
+  Proof. reflexivity. Qed.
+  Definition R87 := Eval vm_compute in match acheck fin87 (fin_inF 7) with Some R => R | None => AUnit end.
+  Lemma chk87 : acheck fin87 (fin_inF (length l87)) = Some R87. Proof. vm_compute. reflexivity. Qed.
+  Lemma ok87 : Forall wok l87. Proof. unfold l87. ok_tac. Qed.
+  Lemma fin87_ok : fin_okF l87 R87. Proof. unfold l87. fin_tacF R87. Qed.
 End Fin.

@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -92,6 +92,9 @@ Print Assumptions setup_start.
 Goal True. Proof. idtac "setup_sr_ok, setup_sr_spec (main): setup's core without its checks and END values (setup_sr) gives its (st, run), and the checker (with lin_const, BLin) gives them as bounds and field expressions in the input's words". Abort.
 Print Assumptions setup_sr_ok.
 Print Assumptions setup_sr_spec.
+Goal True. Proof. idtac "setup_linv, setup_loop_ok (main): setup's (st, run) are the loop's start at z (N = c_m, D = c_p, B, se = so = 0, m1 = psi(B), X the public input), so a run of setup then the loop that succeeds ends in Relations' state after the 88 steps (linv)". Abort.
+Print Assumptions setup_linv.
+Print Assumptions setup_loop_ok.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

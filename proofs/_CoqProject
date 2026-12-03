@@ -40,6 +40,7 @@ theories/Main/WinStepF.v
 theories/Main/WinSteps.v
 theories/Main/WinLoop.v
 theories/Main/Values.v
+theories/Main/Start.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

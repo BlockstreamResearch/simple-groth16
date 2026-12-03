@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after the loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, after setup then the loop (`setup_loop_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -31,20 +31,20 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
-- **Next step:** the field values of setup's (st, run) (`Main/Setup.v`). Done: `Generated/MainSetup.v` is main's
-  part before the loop (`main_setup`, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
+- **Next step:** `matches rho x sr_in` from main's input, then `final`. Done in setup: `Generated/MainSetup.v`
+  (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
-  ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok` (the core's spine of 8 lets, ending in
-  final's (st, run) half, gives (st, run)); `setup_sr_spec` (the checker on `setup_sr`, now with `BLin`, gives
-  `sr_out`: bounds and field expressions in the input's words: public input 0, points 1–8, a_c 9–14, r 15, z 16).
-  The bounds fit (`step_state`, KB). Shape of `sr_out`: ((N, D, se, x, y), so) = (cm, cp, 0, X_B, Y_B), 0; run =
-  ((RUN_ANY 9, RUN_COMMIT 6), (cp, cm, X_B, Y_B, ((X1, Y1), X))), X the raw public input.
-  To do: (a) `values_of` from the input: vP = (fe p0, fe p1), vB = ((fe p2, fe p3), (fe p4, fe p5)), vC = (fe p6,
-  fe p7), vac = fe of a_c's words, z = fe(word 16), r = fe(word 15) (check against `pairing.py`'s `raw`/`norm`);
-  (b) `weaken_ok rho (sval z r 0 0 s0 v)` from `sr_out`'s st and run, and `restv`, by `ring` in `Cert/Zp.v`'s
-  setoid ring (as `Bridge.v`); `m1_ok` for (X1, Y1) (ψ(B) at z: `FROB1` constants); `0 <= X < 2^256`;
-  (c) `linv acc0 ht0 S0` from `setup_start`, then `main_loop_ok` from main's run. The checks (`n757`, `n918`, ...:
-  points on their curves) and the END values (pn, -pd with τ by `select_const`) wait for `final`.
+  ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok`, `setup_sr_spec` (the checker, with
+  `BLin`, gives `sr_out`: bounds and field expressions in the input's words: public input 0, points 1–8 (−A, B,
+  C), a_c 9–14, r 15, z 16); `Main/Start.v`: those expressions are the loop's start at z (`sr_st_ok`, `sr_run_ok`,
+  `sr_rest_ok`, `sr_mo_ok`, by `ring`), so `setup_linv` (for any v with the input's −A, B, C, a_c: `m1_ok` and
+  `linv` at ((`start_s0`, []), (0, 0)) with h, X the public input's word) and `setup_loop_ok` (setup then the
+  loop: `linv` after the 88 steps, for `values_of` of the input's values).
+  To do: (a) `matches rho x sr_in` for rho i := `fe` of the input's word i: each word is 256 bits (as
+  `leaves_typed`, an assumption on the input's type) and a_c's below 2^254 by `TOP2_correct` (`setup_start` gives
+  `TOP2 ac = Some VUnit`); check −A, B, C against `pairing.py`'s `raw`/`norm`. (b) `final` (below). The curve
+  checks (`n757`, `n918`, ...) and the END values (pn, −pd with τ by `select_const`) are in `setup_core`'s `final`
+  layer, which `decompile` does not read yet.
   Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
   an assumption about the witness (Simplicity's type check, or the model gains types).
   (3) `linv acc ht S` says S's h is `Some`-equal to ht, and `step_ok` advances ht by `tstep` (`LoopInv.v`:
@@ -272,8 +272,9 @@ The boxes below are proven on `main` first, then carried to `export`.
   binding (`binding.root_check`).
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it),
-  `lin_const` in the IR (`BLin`), and (st, run) by the checker (`setup_sr_spec`). Left: their field expressions are
-  `sval`'s values and `m1_ok` (by `ring`), the curve checks, and the END values (with τ) for `final`.
+  `lin_const` in the IR (`BLin`), (st, run) by the checker (`setup_sr_spec`), and they are the loop's start
+  (`Main/Start.v`: `setup_linv`, `setup_loop_ok`). Left: `matches rho x sr_in` from the input, the curve checks,
+  and the END values (with τ) for `final`.
 - [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
@@ -529,3 +530,9 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   rebuilt unchanged (7 min from scratch). With it every layer of `setup_core` decompiles; only `final`'s checks and
   END values do not. `setup_sr` (the 8 lets, then (st, run)): `compile sr_ir = setup_sr` by reflexivity (4.6 s),
   `acheck` succeeds, and every bound fits the loop's (`setup_sr_spec`; Setup.v 16 s). `just prove` 58 s, 64 closed.
+- 2026-12-03: M5 setup: `Main/Start.v`. `sr_out`'s field expressions are the loop's start at z, by `ring` in
+  `Cert/Zp.v`'s setoid ring: (N, D) = (c_m, c_p), (x, y) = B, se = so = 0, the run values, (c_p, c_m, X_B, Y_B), and
+  F1's m1 = ψ(B) at z (`sr_mo_ok`: the program's X1 uses −FROB1_2's real part, p − 21575…, which ≡ the spec's −A mod
+  p). `setup_linv`: the loop starts in `linv` for any v with the input's −A, B, C, a_c (X, m1, h fixed first, so v
+  can be `values_of … X`); `setup_loop_ok`: setup then the loop ends in `linv` after the 88 steps. Trap: `cbn` left
+  `f2mul` folded under `at_z`, so `fst (rho 3, …)` stayed; `unfold f2mul` explicitly. `just prove` 62 s, 66 closed.

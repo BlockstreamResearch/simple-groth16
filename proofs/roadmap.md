@@ -270,12 +270,14 @@ The boxes below are proven on `main` first, then carried to `export`.
   once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
   binding (`binding.root_check`).
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
-  the initial N and D.
-- [ ] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`).
-  Done: every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2).
-  Done too: the premises `leaf_ok`, `wleaf_ok` (`Main/Values.v`, `main_loop_ok`). Left: `m1_ok`, X's range and
-  the initial state, from `setup`.
+  the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it).
+  In progress: `lin_const` in the IR (`BLin`), then `setup_core`'s layers by `acheck`.
+- [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
+  every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
+  witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
+  (`m1_ok`, X's range, the initial state) comes from `setup`.
 - [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
+  Done: the Horner sums (`Main/Horner.v`: `horner_loop`, `combine_relations`).
 - [ ] The range checks a_i < r.
 - [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
   are below 2^254, Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and
@@ -497,3 +499,26 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   (`SSProve/ssprove` at `c733b5e`): no curves, pairings or field towers, and it needs `mathcomp-analysis`'s
   axioms, so it is kept for M12 only. Found: the fixture's circuit also computes the public signal with
   circomlib's SHA-256 (about 59 k constraints per node), so the circuit's meaning is most of M11.
+- 2026-12-03: M5: the steps with windows. One window (`Main/Windows.v`: `select_const` + `T6`, κ at ζ), the factors
+  of a step (`wfac_ok`), and the 5 A± steps keep the invariant (`step39_ok` .. `step76_ok`, commits `fd4b25b` ..
+  `06adf6f`). F1, F2 (`WindowsF.v`, `WinStepF.v`): no base, env one level less deep; F1's point m1 is ψ(B) at z
+  (`m1_ok`), F2's is (X_B·N(FROB1_2), Y_B) (`frob2_x`, `frob2_y`); `steps_ok`: every step (`853ccb6`). Traps: never
+  let unification meet `encode 10 x` with x abstract (a 1024-leaf tree: 6 min); keep each lemma on its own goal
+  (no `first [..]` across goals); generalize a line's value before `reflexivity`.
+- 2026-12-03: M5: `Main/Values.v`, the witness's values (`values_of`) and the program's line constants (`LINES`)
+  give every step's premises: `leaf_ok_all`, `wleaf_gen`, `main_loop_ok` (`5592e21`, 27 s). `leaves_typed w` (each
+  leaf has its declared type) stays an assumption: the model is untyped.
+- 2026-12-03: M5: `Main/Horner.v` (`3130615`): `horner_loop` (se, so are `combine_rels`' even and odd sums) and
+  `combine_relations` (`combine_rels` of `relations` = so r² + R3 + r z ((se r² + R1) r² + R2)). Trap: `change` and
+  `fold` against the loop's fold make the kernel unfold it (over 60 s); state the split for abstract lists
+  (`combine_rels_hsum`) and use `change` on a projection only.
+- 2026-12-03: M5: the transcript in the invariant (`efcf8d3`): `linv acc ht S`, and `tstep` absorbs step n's leaf
+  (`sha64`, or `sha_leaf` if it commits); `main_loop_ok` ends with h = `fold_left (tstep w) ksteps ht0`.
+  `just prove` 57 s, 61 entries closed. **M5's loop box done.**
+- 2026-12-03: M5 setup, start (`8e8dd8e`). `main` cannot be imported whole: it uses `sha_256_block` (added to
+  `Jets.v` as one `compress`; `Sha256Tests` checks it against hashlib on "abc") and `sig_all_hash` (M7b). So
+  `simpl2rocq.py --sub` cuts out its part before the loop (path 2112111, 824 definitions, `Generated/MainSetup.v`);
+  a later `reflexivity` against `main` will check the cut. `setup_start`: the loop starts on ((st, h), run) from
+  `setup_core`'s ((st, run), end) and `n1488`'s h. `just prove` 58 s, 62 entries closed. Probe: `decompile` reads
+  setup's layers 0–4 and 6–7 (normalize, powers of z, `EVAL`s, X_B, Y_B ...); it fails on layer 5 (ζ, t1:
+  `lin_const`, missing from the IR) and on `final`'s packing and checks.

@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after the 5 addition steps with windows (commits `fd4b25b` .. this one).
+- **Stopped at:** M5 on `main`, after the 5 addition steps with windows (commits `fd4b25b` .. `06adf6f`).
   Proven: the loop's shape (`Main/{Steps,Loop}.v`: 88 steps rebuild the program, step kinds, commits); the shared
   bodies (`Main/Bodies.v`); each shared step keeps the invariant (`Main/StepOk.v`: `step_d_ok`, `step_dc_ok`,
   `step_ap_ok`, `step_am_ok`, with `n1501_neg`: `n1501` is −Y_B); the induction (`Main/LoopInv.v`): `loop_inv`

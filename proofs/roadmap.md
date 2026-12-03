@@ -31,6 +31,32 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
+- **In progress (uncommitted, in this checkout):** the on-curve checks of setup. Files: `Cert/IR.v`,
+  `Cert/Decompile.v`, `_CoqProject` (+ `theories/Main/SetupChecks.v`), new `theories/Main/SetupChecks.v`.
+  - `Cert/IR.v` (builds, 1 s): two blocks at the end of `blk`: `BEq a b c n` (`curve.eq_check`, compiled as the
+    program writes it: `Comp (is_zero_t (sub_t a b c) n) (Jet Verify)`; `eq_check_verify` relates it to
+    `eq_check_t`) and `BUnder q b` (b on the input's part at q, `at_path q`). `acheck (BEq ..) = None` (a check may
+    fail, so it is no value; `acheck_sound` unchanged in meaning), `acheck (BUnder ..)` reads the path. New:
+    `eq_ok`, `cfacts b A` (the equations the `BEq`s check, as pexpr pairs over A's variables; a `BComp`'s first
+    part is a value if `acheck` reads it, else checks), `fact_ok`, `cfacts_sound` (a run that succeeds satisfies
+    them mod p). `guards_sound`'s destruct got two more `|`.
+  - `Cert/Decompile.v` (builds, ~4 min: `decompile` was already a 175 MB .vo, so do not add patterns to it —
+    each one is copied into every fall-through): `decompile` unchanged; appended `or_depth` and `decompile_ck`
+    (tries `decompile`, else the eq-check pattern `Comp (Comp (sub a b) flag) (Jet Verify)` with n = `or_depth
+    flag`, else recurses through Comp/Pair/Take/Drop, the last two as `BUnder [false]`/`[true]`).
+  - `Main/SetupChecks.v` (NOT yet compiled through: stopped while compiling): `TWIST_B` (+ `twist_b_xi`:
+    TWIST_B·ξ = 3), `on_g1`, `on_g2`, `setup_checks_t` (setup_final's checks: 3 checks, each under `Drop`^7, the
+    normalised points' env), `setup_ck` (`with_tail 8 setup_core setup_checks_t`), `setup_ck_ok`, `ck_ir`
+    (`decompile_ck`), `ck_ir_ok`, `ck_facts`, `ck_facts_eq`, `setup_checks_spec` (`Forall (fact_ok rho)
+    ck_facts`). The previous try failed at `ck_ir_ok` because the eq pattern had `Verify` in the wrong place
+    (fixed since, untested). Probe script (outside the repo, may be cleared): `/private/tmp/claude-501/-Users-ikripaka--claude-spares-spare-Qnj1Ez/cb5736cd-0d97-4196-ad9a-fb9f90bbf235/scratchpad/PF3.v` (`ck_fail` finds the first node `decompile_ck`
+    cannot read; `sel` prints a node by its path).
+  - To finish: `make -f Makefile.rocq theories/Main/SetupChecks.vo` (Decompile.vo is current, so it should be
+    quick); if `ck_ir_ok` fails, run the `ck_fail` probe. Then `setup_on_curve`: from `setup_start` and
+    `setup_ck_ok`, `setup_checks_spec`; unfold `ck_facts` (expect 4 facts: G1 −A, G2 B (2), G1 C), and each gives
+    `on_g1 (rho 1) (rho 2)`, `on_g2 (rho 3, rho 4) (rho 5, rho 6)`, `on_g1 (rho 7) (rho 8)` by `ring` in the
+    `Zp` setoid ring (`repeat setoid_rewrite mod_eqp`, then `transitivity` through the fact). Then Check.v
+    entries (`cfacts_sound`, `setup_on_curve`), a full `just prove` (from scratch: IR changed, ~8 min), commit.
 - **Next step:** `final`, and setup's `final` layer (curve checks, END values). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
@@ -544,3 +570,8 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   (`input_matches`), which is how `Prover.seal` writes them (points, a_c by `to_mont`; r, z read by `from_mont`).
   `main_start_ok`: a run of setup then the loop on `input_of W` that succeeds ends in `loop_end`, a_c by `TOP2`
   (`setup_start`, `TOP2_correct`). `just prove` 69 s, 68 closed.
+- 2026-12-03: M5 setup, on-curve checks, started (uncommitted, see **Resume here**, "In progress"): `BEq`,
+  `BUnder`, `cfacts`, `cfacts_sound` in `Cert/IR.v`; `decompile_ck` in `Cert/Decompile.v`; draft
+  `Main/SetupChecks.v`. Found: the program's `eq_check` is `Verify` of `is_zero_flag` of `sub` (not
+  `zero_check_t`'s nesting); the checks run under `Drop`^7; `decompile`'s nested patterns already make a 175 MB
+  .vo (4 min), so new templates go into `decompile_ck`. Stopped on request before `SetupChecks.v` compiled.

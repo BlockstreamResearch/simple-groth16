@@ -32,6 +32,7 @@ theories/Main/StepOk.v
 theories/Main/LoopInv.v
 theories/Main/Windows.v
 theories/Main/WinStep.v
+theories/Main/WinSteps.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v

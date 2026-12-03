@@ -49,6 +49,19 @@ Definition is_reduce (t : term) : bool :=
   | _ => false
   end.
 
+(** A [lin_const]'s operand, and its terms in the [fe_add] sum: (operand, c), c = k C1^-1 mod p_s. *)
+Definition lop_of (t : term) : option lop :=
+  match t with Comp Unit (Const _ k) => Some (LConst k) | _ => option_map LPath (path_of t) end.
+
+Fixpoint lin_terms (t : term) : option (list (lop * Z)) :=
+  match t with
+  | Comp (Pair a b) (Jet FeAdd) =>
+      match lin_terms a, lin_terms b with Some x, Some y => Some (x ++ y) | _, _ => None end
+  | Comp (Pair x (Comp Unit (Const _ k))) (Jet FeMultiply) =>
+      option_map (fun o => [(o, (k * C1_inv) mod p_s)]) (lop_of x)
+  | _ => None
+  end.
+
 Definition bind {A B} (o : option A) (f : A -> option B) : option B :=
   match o with Some x => f x | None => None end.
 
@@ -65,6 +78,9 @@ Fixpoint decompile (t : term) : option blk :=
                (Comp (Pair (Comp (Pair _ (Comp Unit (Const _ k))) (Jet FeMultiply)) _) (Jet ScalarMultiply)))
          (Jet ScalarAdd) =>
       option_map (fun x' => BMulConst x' ((k * C1_inv) mod p_s)) (decompile x)
+  (* [lin_const]: the scalar sum, then the field sum by C23 *)
+  | Comp (Pair _ (Comp (Pair fa (Comp Unit (Const _ _))) (Jet ScalarMultiply))) (Jet ScalarAdd) =>
+      option_map BLin (lin_terms fa)
   (* [neg], then [add] *)
   | Comp (Pair (Comp x (Jet FeNegate)) (Comp Unit (Const _ c))) (Jet FeAdd) =>
       option_map (fun x' => BNeg x' c) (decompile x)

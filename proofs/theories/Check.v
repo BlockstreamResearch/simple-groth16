@@ -89,6 +89,9 @@ Print Assumptions horner_loop.
 Print Assumptions combine_relations.
 Goal True. Proof. idtac "setup_start (main): a run of main's setup (main_setup, the part of main before the loop) that succeeds checks a_c by TOP2 and starts the loop on ((st, h), run), from its core's ((st, run), end) and n1488's transcript h". Abort.
 Print Assumptions setup_start.
+Goal True. Proof. idtac "setup_sr_ok, setup_sr_spec (main): setup's core without its checks and END values (setup_sr) gives its (st, run), and the checker (with lin_const, BLin) gives them as bounds and field expressions in the input's words". Abort.
+Print Assumptions setup_sr_ok.
+Print Assumptions setup_sr_spec.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

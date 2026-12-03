@@ -31,19 +31,20 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
-- **Next step:** `setup_core`'s value (`Main/Setup.v`). Done so far: `Generated/MainSetup.v` is main's part before
-  the loop (`main_setup`, path 2112111 of `main`, cut out by `simpl2rocq.py --sub`, since `main` itself also uses
-  `sig_all_hash` (M7b); once the model has it, check `main`'s part at that path is `main_setup` by reflexivity);
-  `setup_start`: the loop starts on ((st, h), run) from `setup_core`'s ((st, run), end) and `n1488`'s h, and
-  a_c passes `TOP2`. The model now has the `sha_256_block` jet (main's final check uses it).
-  To do: `setup_core` is `chain`'s lets (`pairing.py: setup`): each layer is `comp (pair L iden) rest`.
-  Prove a layer lemma (eval (Comp (Pair L Iden) R) x = eval R (VPair l x)), then per layer:
-  the F_p layers (normalize; z^2 .. z^16; zeta, -z, t1, t2; r^2, t3, ...; X_B, Y_B at zeta, ...) by
-  `decompile` + `acheck`; the 7 `EVAL` calls (a_c at z^2, t1s, t2s, t3s, tau) by `Functions/Eval.v`; the on-curve
-  check layer (its value is unit; `zero_check_spec`, `eq_check_spec` give the curve facts, for later); final's
-  packing (start = (cm, cp, 0, X_B, Y_B), 0; run; the END values pn, -pd, ... with tau by `select_const`, 66
-  `case`s: only `final` needs these). The goal: `linv acc0 ht0 S0` with acc0 = ((s0, []), (0, 0)) as in
-  `Horner.combine_relations`, ht0 = `n1488`'s value, and m1_ok, `0 <= X < 2^256` for `main_loop_ok`.
+- **Next step:** the field values of setup's (st, run) (`Main/Setup.v`). Done: `Generated/MainSetup.v` is main's
+  part before the loop (`main_setup`, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
+  `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
+  ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok` (the core's spine of 8 lets, ending in
+  final's (st, run) half, gives (st, run)); `setup_sr_spec` (the checker on `setup_sr`, now with `BLin`, gives
+  `sr_out`: bounds and field expressions in the input's words: public input 0, points 1–8, a_c 9–14, r 15, z 16).
+  The bounds fit (`step_state`, KB). Shape of `sr_out`: ((N, D, se, x, y), so) = (cm, cp, 0, X_B, Y_B), 0; run =
+  ((RUN_ANY 9, RUN_COMMIT 6), (cp, cm, X_B, Y_B, ((X1, Y1), X))), X the raw public input.
+  To do: (a) `values_of` from the input: vP = (fe p0, fe p1), vB = ((fe p2, fe p3), (fe p4, fe p5)), vC = (fe p6,
+  fe p7), vac = fe of a_c's words, z = fe(word 16), r = fe(word 15) (check against `pairing.py`'s `raw`/`norm`);
+  (b) `weaken_ok rho (sval z r 0 0 s0 v)` from `sr_out`'s st and run, and `restv`, by `ring` in `Cert/Zp.v`'s
+  setoid ring (as `Bridge.v`); `m1_ok` for (X1, Y1) (ψ(B) at z: `FROB1` constants); `0 <= X < 2^256`;
+  (c) `linv acc0 ht0 S0` from `setup_start`, then `main_loop_ok` from main's run. The checks (`n757`, `n918`, ...:
+  points on their curves) and the END values (pn, -pd with τ by `select_const`) wait for `final`.
   Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
   an assumption about the witness (Simplicity's type check, or the model gains types).
   (3) `linv acc ht S` says S's h is `Some`-equal to ht, and `step_ok` advances ht by `tstep` (`LoopInv.v`:
@@ -270,8 +271,9 @@ The boxes below are proven on `main` first, then carried to `export`.
   once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
   binding (`binding.root_check`).
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
-  the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it).
-  In progress: `lin_const` in the IR (`BLin`), then `setup_core`'s layers by `acheck`.
+  the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it),
+  `lin_const` in the IR (`BLin`), and (st, run) by the checker (`setup_sr_spec`). Left: their field expressions are
+  `sval`'s values and `m1_ok` (by `ring`), the curve checks, and the END values (with τ) for `final`.
 - [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
@@ -522,3 +524,8 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `setup_core`'s ((st, run), end) and `n1488`'s h. `just prove` 58 s, 62 entries closed. Probe: `decompile` reads
   setup's layers 0–4 and 6–7 (normalize, powers of z, `EVAL`s, X_B, Y_B ...); it fails on layer 5 (ζ, t1:
   `lin_const`, missing from the IR) and on `final`'s packing and checks.
+- 2026-12-03: M5 setup. `Cert/IR.v` gains `BLin` (`Fp.lin_const` of paths and constant words), sound by
+  `lin_const_spec`; `decompile` reads it (the `fe_add` tree of `fe_multiply(operand, k)`, c = k C1⁻¹). All of M3–M5
+  rebuilt unchanged (7 min from scratch). With it every layer of `setup_core` decompiles; only `final`'s checks and
+  END values do not. `setup_sr` (the 8 lets, then (st, run)): `compile sr_ir = setup_sr` by reflexivity (4.6 s),
+  `acheck` succeeds, and every bound fits the loop's (`setup_sr_spec`; Setup.v 16 s). `just prove` 58 s, 64 closed.

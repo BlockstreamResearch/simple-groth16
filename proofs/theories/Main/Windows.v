@@ -8,7 +8,7 @@
 
 From Stdlib Require Import ZArith List Lia.
 From Groth16 Require Import Simplicity.Value Simplicity.Term Simplicity.Layout Arith.Constants Arith.Montgomery Arith.Blocks.
-From Groth16 Require Import Simplicity.Jets Cert.IR Cert.Decompile Pairing.Bounds Pairing.Relations Functions.Words Functions.T6 Generated.Functions.
+From Groth16 Require Import Simplicity.Jets Cert.Zp Cert.IR Cert.Decompile Pairing.Bounds Pairing.Relations Pairing.Bridge Functions.Words Functions.T6 Generated.Functions.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -332,3 +332,28 @@ Proof.
   exists K, r. split; [exact HKf|]. split; [|exact HR].
   unfold wfac. cbn [eval]. rewrite EK. cbn [eval]. rewrite EG. exact Er.
 Qed.
+
+(** ** A window's two results are [Relations.step]'s factors sigma +- b2 at z
+
+    when z, z^2, zeta and kappa are the words' field elements. *)
+
+Section Factors.
+  Add Ring Zp : Zp_ring (setoid eqp_equiv Zp_ext, morphism Zp_morph, constants [Zcst]).
+
+  Lemma t6_wf z x Z1 Z2 ZT K :
+    fe Z1 = z mod p -> fe Z2 = (z * z) mod p -> fe ZT = (z * z * z * (z * z * z) - 9) mod p ->
+    fe K = (fst KAPPA + snd KAPPA * fe ZT) mod p ->
+    eqp (nth 0 (t6_spec (t6v x Z1 Z2 ZT K)) 0) (wf1 z (wentry x)) /\
+    eqp (nth 1 (t6_spec (t6v x Z1 Z2 ZT K)) 0) (wf2 z (wentry x)).
+  Proof.
+    intros H1 H2 H3 HK. unfold t6_spec, t6v, wentry.
+    set (b := map fe (words4 x)).
+    assert (Hb : map fe (words4 x ++ [Z1; Z2; ZT; K]) = b ++ [fe Z1; fe Z2; fe ZT; fe K])
+      by (rewrite map_app; reflexivity).
+    assert (Hl : length b = 4%nat) by (unfold b; rewrite length_map; reflexivity).
+    rewrite Hb. destruct b as [|b0 [|b1 [|b2 [|b3 [|]]]]]; try discriminate. clear Hl Hb.
+    cbn [nth app fst snd sigma phi U X3 X5 num_ring radd rsub rmul rk rX].
+    rewrite HK, H3, H2, H1.
+    split; repeat setoid_rewrite mod_eqp; ring.
+  Qed.
+End Factors.

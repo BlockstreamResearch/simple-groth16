@@ -9,8 +9,10 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after every step of the loop: `steps_ok` (`Main/WinLoop.v`) gives `step_ok n` for all
-  88 steps, given their leaves and constants (`leaf_ok`, `wleaf_ok`) and, for F1, `m1_ok` (from commit `fd4b25b` on).
+- **Stopped at:** M5 on `main`, after the loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+  succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
+  (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
+  `fd4b25b` on).
   Proven: the loop's shape (`Main/{Steps,Loop}.v`: 88 steps rebuild the program, step kinds, commits); the shared
   bodies (`Main/Bodies.v`); each shared step keeps the invariant (`Main/StepOk.v`: `step_d_ok`, `step_dc_ok`,
   `step_ap_ok`, `step_am_ok`, with `n1501_neg`: `n1501` is −Y_B); the induction (`Main/LoopInv.v`): `loop_inv`
@@ -25,13 +27,13 @@ level below, never from its code.
   F1, F2: `Main/WindowsF.v` (the window factors with env ((X, z), (z^2, zeta)), no base), `Main/WinStepF.v`
   (`step_wf_ok`; F1's point is m1, which `m1_ok` says is psi(B) at z; F2's is (X_B * N(FROB1_2), Y_B), by
   `frob2_x`, `frob2_y`), their instances in `WinSteps.v` and `step86_ok`, `step87_ok`, `steps_ok` in `WinLoop.v`.
+  Values: `Main/Values.v`: `LINES` (each step's constant, 4 words below p, as `wentry`, by computation),
+  `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
+  `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
 - **Next step:** discharge what `loop_inv` still takes, then the transcript.
-  (1) Done: every step (`steps_ok`).
-  Left of it: `wleaf_ok k` for the 7 window steps (it includes `nth k (vwin v) [] = wins_of l_k X`, which `values`
-  must be defined to satisfy) alongside (2); `m1_ok` and `mo = (m1, X)` come from `setup` (run_rest's last part).
-  (2) `leaf_ok n` for the shared steps: define `values` from the witness (λ, a of leaf k as `fe` of its words,
-  assuming the witness values have their declared types) and `lines` from the step constants (`LShared _ d _`:
-  `Comp Unit (Const 10 x)`, 4 words below p, by computation; window steps: the constant inside the body).
+  (1), (2) Done: every step, and the leaves and constants (`main_loop_ok`). Left of them: `m1_ok`, `mo = (m1, X)`,
+  `0 <= X < 2^256` and the initial `linv acc0 S0` come from `setup` (with P, B, C, a_c, tau of `values_of`);
+  `leaves_typed w` stays an assumption about the witness (Simplicity's type check, or the model gains types).
   (3) The transcript: put h in `linv` as `sha_leaf`/`sha64` folded over the leaves (the step lemmas already give
   each step's h').
   (4) Relate the final se, so to `combine_rels` (a Horner lemma over `parities COMMIT`).
@@ -256,7 +258,8 @@ The boxes below are proven on `main` first, then carried to `export`.
   the initial N and D.
 - [ ] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`).
   Done: every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2).
-  Left: the premises `leaf_ok`, `wleaf_ok` (from the witness and the step constants), `m1_ok` (from `setup`).
+  Done too: the premises `leaf_ok`, `wleaf_ok` (`Main/Values.v`, `main_loop_ok`). Left: `m1_ok`, X's range and
+  the initial state, from `setup`.
 - [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
 - [ ] The range checks a_i < r.
 - [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words

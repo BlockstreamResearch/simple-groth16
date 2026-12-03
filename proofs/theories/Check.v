@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -79,6 +79,11 @@ Print Assumptions win_step_okF.
 Print Assumptions step86_ok.
 Print Assumptions step87_ok.
 Print Assumptions steps_ok.
+Goal True. Proof. idtac "leaf_ok_all, wleaf_gen, main_steps_ok, main_loop_ok (main): with the witness's values (values_of) and the program's line constants (LINES), the leaves and constants give the step lemmas' premises, if each leaf has its declared type (leaves_typed); so a run of the loop that succeeds ends in Relations' state". Abort.
+Print Assumptions leaf_ok_all.
+Print Assumptions wleaf_gen.
+Print Assumptions main_steps_ok.
+Print Assumptions main_loop_ok.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

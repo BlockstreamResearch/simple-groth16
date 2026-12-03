@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after setup then the loop (`setup_loop_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, after setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -31,7 +31,7 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
-- **Next step:** `matches rho x sr_in` from main's input, then `final`. Done in setup: `Generated/MainSetup.v`
+- **Next step:** `final`, and setup's `final` layer (curve checks, END values). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
   ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok`, `setup_sr_spec` (the checker, with
@@ -39,12 +39,15 @@ level below, never from its code.
   C), a_c 9–14, r 15, z 16); `Main/Start.v`: those expressions are the loop's start at z (`sr_st_ok`, `sr_run_ok`,
   `sr_rest_ok`, `sr_mo_ok`, by `ring`), so `setup_linv` (for any v with the input's −A, B, C, a_c: `m1_ok` and
   `linv` at ((`start_s0`, []), (0, 0)) with h, X the public input's word) and `setup_loop_ok` (setup then the
-  loop: `linv` after the 88 steps, for `values_of` of the input's values).
-  To do: (a) `matches rho x sr_in` for rho i := `fe` of the input's word i: each word is 256 bits (as
-  `leaves_typed`, an assumption on the input's type) and a_c's below 2^254 by `TOP2_correct` (`setup_start` gives
-  `TOP2 ac = Some VUnit`); check −A, B, C against `pairing.py`'s `raw`/`norm`. (b) `final` (below). The curve
-  checks (`n757`, `n918`, ...) and the END values (pn, −pd with τ by `select_const`) are in `setup_core`'s `final`
-  layer, which `decompile` does not read yet.
+  loop: `linv` after the 88 steps, for `values_of` of the input's values); `loop_end` names that end, and
+  `main_start_ok` reaches it from main's input `input_of W` (17 words, `words_ok W`: each below 2^256, an
+  assumption on the input's type like `leaves_typed`), rho i = `fe (W i)` (`Prover.seal` writes the points and a_c
+  by `to_mont`, and reads r, z by `from_mont`), a_c below 2^254 by `TOP2_correct` (`input_matches`).
+  To do: (a) `setup_core`'s `final` layer: its checks (`n757`, `n918`, ...: −A, B, C on their curves) and the END
+  values (pn, −pd with τ by `select_const`); `decompile` does not read them yet (find which templates are
+  missing, as `BLin` was for layer 5). (b) after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)),
+  `n10965` (a_i < r), `n10970`/`n10974` (the zero check of S(z) − Q(z)M(z) with `combine_relations`, and the two
+  hashes with `sha_256_block`: r from the transcript h of `loop_end`, z from (r, Q)).
   Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
   an assumption about the witness (Simplicity's type check, or the model gains types).
   (3) `linv acc ht S` says S's h is `Some`-equal to ht, and `step_ok` advances ht by `tstep` (`LoopInv.v`:
@@ -273,8 +276,8 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it),
   `lin_const` in the IR (`BLin`), (st, run) by the checker (`setup_sr_spec`), and they are the loop's start
-  (`Main/Start.v`: `setup_linv`, `setup_loop_ok`). Left: `matches rho x sr_in` from the input, the curve checks,
-  and the END values (with τ) for `final`.
+  (`Main/Start.v`: `setup_linv`, `setup_loop_ok`), from main's input words (`main_start_ok`). Left: the curve
+  checks, and the END values (with τ) for `final`.
 - [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
@@ -536,3 +539,8 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   p). `setup_linv`: the loop starts in `linv` for any v with the input's −A, B, C, a_c (X, m1, h fixed first, so v
   can be `values_of … X`); `setup_loop_ok`: setup then the loop ends in `linv` after the 88 steps. Trap: `cbn` left
   `f2mul` folded under `at_z`, so `fst (rho 3, …)` stayed; `unfold f2mul` explicitly. `just prove` 62 s, 66 closed.
+- 2026-12-03: M5 setup: main's input (`Main/Start.v`). `input_of W`: the 17 words as `sr_in` packs them; with
+  `words_ok W` (each a 256-bit word) and a_c below 2^254 they match `sr_in` for rho i = `fe (W i)`
+  (`input_matches`), which is how `Prover.seal` writes them (points, a_c by `to_mont`; r, z read by `from_mont`).
+  `main_start_ok`: a run of setup then the loop on `input_of W` that succeeds ends in `loop_end`, a_c by `TOP2`
+  (`setup_start`, `TOP2_correct`). `just prove` 69 s, 68 closed.

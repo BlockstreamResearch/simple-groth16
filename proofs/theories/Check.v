@@ -95,6 +95,9 @@ Print Assumptions setup_sr_spec.
 Goal True. Proof. idtac "setup_linv, setup_loop_ok (main): setup's (st, run) are the loop's start at z (N = c_m, D = c_p, B, se = so = 0, m1 = psi(B), X the public input), so a run of setup then the loop that succeeds ends in Relations' state after the 88 steps (linv)". Abort.
 Print Assumptions setup_linv.
 Print Assumptions setup_loop_ok.
+Goal True. Proof. idtac "input_matches, main_start_ok (main): main's input from 17 256-bit words (the points and a_c in Montgomery form, as Prover.seal writes them) matches the checker's input, a_c by TOP2; so a run of setup then the loop on them that succeeds ends in loop_end". Abort.
+Print Assumptions input_matches.
+Print Assumptions main_start_ok.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

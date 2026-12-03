@@ -9,7 +9,7 @@
 From Stdlib Require Import List ZArith Lia Setoid.
 From Groth16 Require Import Simplicity.Value Simplicity.Term Simplicity.Layout Arith.Constants Arith.Blocks Cert.Zp Cert.IR.
 From Groth16 Require Import Pairing.Bounds Pairing.Relations Pairing.Bridge Functions.StepD Generated.MainSteps Generated.MainSetup.
-From Groth16 Require Import Main.Bodies Main.StepOk Main.LoopInv Main.WinStepF Main.Values Main.Setup.
+From Groth16 Require Import Main.Bodies Main.StepOk Main.LoopInv Main.WinStepF Main.Values Main.Setup Functions.Words.
 Import ListNotations. Open Scope Z_scope.
 
 (** [sr_out]'s parts: st, the run values, (c_p, c_m, x_B, y_B) and (m1, X). *)
@@ -125,13 +125,12 @@ Proof.
   exact (matches_weaken rho _ sr_rest _ (VPair (VPair cpw cmw) (VPair xbw ybw)) Hrest (sr_rest_ok rho v HB Hac)).
 Qed.
 
-(** Then a run of the loop that succeeds (from setup's output a) ends in [linv]: Relations' state after the 88
-    steps at z, with se and so the Horner sums ([horner_loop]), for the witness's values ([values_of]) with the
-    input's -A, B, C, a_c and X the public input's word. *)
-Corollary setup_loop_ok rho tau w x a S :
+(** Where a run of setup then the loop ends: [linv] after the 88 steps at z, with se and so the Horner sums
+    ([horner_loop]), for the witness's values ([values_of]) with the input's -A, B, C, a_c and X the public
+    input's word; h the transcript after the leaves, from [n1488]'s. *)
+Definition loop_end (rho : nat -> Z) (tau : list Z) (w : env) (x S : value) : Prop :=
   let P := (rho 1%nat, rho 2%nat) in let B := ((rho 3%nat, rho 4%nat), (rho 5%nat, rho 6%nat)) in
   let C := (rho 7%nat, rho 8%nat) in let ac := [rho 9%nat; rho 10%nat; rho 11%nat; rho 12%nat; rho 13%nat; rho 14%nat] in
-  leaves_typed w -> matches rho x sr_in -> eval w main_setup x = Some a -> eval w main_loop_last a = Some S ->
   exists h m1 X,
     eval w n1488 x = Some h /\ fe X = rho 0%nat mod p /\
     let v := values_of P B C ac tau w X in let z := rho 16%nat in
@@ -139,10 +138,65 @@ Corollary setup_loop_ok rho tau w x a S :
     linv z (rho 15%nat) v (start_cm z v) (start_cp z v) (VPair m1 (encode 8 X))
       (fold_left (pstep z (rho 15%nat) v LINES (start_cm z v) (start_cp z v)) ksteps ((start_s0 z v, []), (0, 0)))
       (fold_left (tstep w) ksteps (Some h)) S.
+
+(** A run of setup, then of the loop from setup's output a, that succeeds ends there. *)
+Corollary setup_loop_ok rho tau w x a S :
+  leaves_typed w -> matches rho x sr_in -> eval w main_setup x = Some a -> eval w main_loop_last a = Some S ->
+  loop_end rho tau w x S.
 Proof.
-  intros P B C ac Ht Hm Ha HS.
+  intros Ht Hm Ha HS. unfold loop_end. cbv zeta.
   destruct (setup_linv rho w x a Hm Ha) as (S0 & h & m1 & X & H0 & Hh & HX & HfX & Hv).
-  destruct (Hv (values_of P B C ac tau w X) eq_refl eq_refl eq_refl eq_refl) as [Hm1 Hl].
+  destruct (Hv (values_of _ _ _ _ tau w X) eq_refl eq_refl eq_refl eq_refl) as [Hm1 Hl].
   exists h, m1, X. split; [exact Hh|]. split; [exact HfX|]. split; [exact Hm1|].
-  exact (main_loop_ok w _ _ P B C ac tau X _ _ m1 a S0 _ _ S Ht HX Hm1 H0 Hl HS).
+  exact (main_loop_ok w _ _ _ _ _ _ tau X _ _ m1 a S0 _ _ S Ht HX Hm1 H0 Hl HS).
+Qed.
+
+(** ** main's input from its words
+
+    x = (public input, ((the 8 point words, a_c's 6), (r, z))), 17 words W 0 .. W 16 packed as [sr_in] reads
+    them; each a 256-bit word (the input's type: the model is untyped), and rho i = [fe] (W i). *)
+Definition w2 (W : nat -> Z) (i : nat) : value := VPair (encode 8 (W i)) (encode 8 (W (S i))).
+Definition input_of (W : nat -> Z) : value :=
+  VPair (encode 8 (W 0%nat))
+    (VPair (VPair (VPair (VPair (w2 W 1) (w2 W 3)) (VPair (w2 W 5) (w2 W 7)))
+                  (VPair (VPair (w2 W 9) (w2 W 11)) (w2 W 13)))
+           (w2 W 15)).
+Definition words_ok (W : nat -> Z) : Prop := forall i, (i < 17)%nat -> 0 <= W i < 2 ^ 256.
+
+Lemma word_mword W i hi :
+  0 <= W i <= hi -> W i < 2 ^ 256 -> mword (fun j => fe (W j)) (encode 8 (W i)) hi (PVar i) (W i).
+Proof.
+  intros Hb Hw. split; [reflexivity|]. split; [exact Hb|]. split; [exact Hw|].
+  cbn [pden]. rewrite Z.mod_small by apply fe_range. reflexivity.
+Qed.
+
+(** If a_c's words are below 2^254 (as [TOP2] checks), the input matches [sr_in]. *)
+Lemma input_matches W :
+  words_ok W -> Forall (fun y => y < 2 ^ 254) [W 9%nat; W 10%nat; W 11%nat; W 12%nat; W 13%nat; W 14%nat] ->
+  matches (fun i => fe (W i)) (input_of W) sr_in.
+Proof.
+  intros HW Hac. repeat rewrite Forall_cons_iff in Hac. destruct Hac as (H9 & H10 & H11 & H12 & H13 & H14 & _).
+  assert (Hw : forall i, (i < 17)%nat -> exists X, mword (fun j => fe (W j)) (encode 8 (W i)) W256 (PVar i) X).
+  { intros i Hi. exists (W i). specialize (HW i Hi). apply word_mword; unfold W256; lia. }
+  assert (Ha : forall i, (9 <= i < 15)%nat -> W i < 2 ^ 254 ->
+                 exists X, mword (fun j => fe (W j)) (encode 8 (W i)) F_HI (PVar i) X).
+  { intros i Hi Hl. exists (W i). specialize (HW i ltac:(lia)). apply word_mword; unfold F_HI; lia. }
+  unfold input_of, w2, sr_in.
+  cbv [ws balanced bal_fuel combine seq map length firstn skipn Nat.div2 fst snd Nat.add repeat matches].
+  repeat match goal with |- _ /\ _ => split end;
+    first [ apply Ha; [lia | assumption] | apply Hw; lia ].
+Qed.
+
+(** So a run of main's setup and loop on its words that succeeds ends in [loop_end], a_c checked by [TOP2]. *)
+Theorem main_start_ok W tau w a S :
+  words_ok W -> leaves_typed w ->
+  eval w main_setup (input_of W) = Some a -> eval w main_loop_last a = Some S ->
+  loop_end (fun i => fe (W i)) tau w (input_of W) S.
+Proof.
+  intros HW Ht Ha HS. apply (setup_loop_ok _ tau w _ a S Ht); [|exact Ha|exact HS].
+  apply input_matches; [exact HW|].
+  destruct (setup_start w _ a Ha) as (ac & _ & _ & _ & _ & Hac & Htop & _).
+  cbn [input_of] in Hac. subst ac. unfold w2 in Htop.
+  apply (TOP2_correct w); [|exact Htop].
+  repeat apply Forall_cons; try apply Forall_nil; apply HW; lia.
 Qed.

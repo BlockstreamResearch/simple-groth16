@@ -260,6 +260,8 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D.
 - [ ] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`).
+  Done: the 5 A± steps with windows (39, 46, 52, 67, 76: `Main/WinLoop.v`, `step39_ok` .. `step76_ok`).
+  Left: F1, F2 (86, 87); the premises `leaf_ok`, `wleaf_ok` (from the witness and the step constants).
 - [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
 - [ ] The range checks a_i < r.
 - [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words

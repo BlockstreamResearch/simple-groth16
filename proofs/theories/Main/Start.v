@@ -132,7 +132,7 @@ Definition loop_end (rho : nat -> Z) (tau : list Z) (w : env) (x S : value) : Pr
   let P := (rho 1%nat, rho 2%nat) in let B := ((rho 3%nat, rho 4%nat), (rho 5%nat, rho 6%nat)) in
   let C := (rho 7%nat, rho 8%nat) in let ac := [rho 9%nat; rho 10%nat; rho 11%nat; rho 12%nat; rho 13%nat; rho 14%nat] in
   exists h m1 X,
-    eval w n1488 x = Some h /\ fe X = rho 0%nat mod p /\
+    eval w n1488 x = Some h /\ 0 <= X < 2 ^ 256 /\ fe X = rho 0%nat mod p /\
     let v := values_of P B C ac tau w X in let z := rho 16%nat in
     m1_ok z v m1 /\
     linv z (rho 15%nat) v (start_cm z v) (start_cp z v) (VPair m1 (encode 8 X))
@@ -147,7 +147,7 @@ Proof.
   intros Ht Hm Ha HS. unfold loop_end. cbv zeta.
   destruct (setup_linv rho w x a Hm Ha) as (S0 & h & m1 & X & H0 & Hh & HX & HfX & Hv).
   destruct (Hv (values_of _ _ _ _ tau w X) eq_refl eq_refl eq_refl eq_refl) as [Hm1 Hl].
-  exists h, m1, X. split; [exact Hh|]. split; [exact HfX|]. split; [exact Hm1|].
+  exists h, m1, X. split; [exact Hh|]. split; [exact HX|]. split; [exact HfX|]. split; [exact Hm1|].
   exact (main_loop_ok w _ _ _ _ _ _ tau X _ _ m1 a S0 _ _ S Ht HX Hm1 H0 Hl HS).
 Qed.
 

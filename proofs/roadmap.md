@@ -50,6 +50,29 @@ level below, never from its code.
   per factor (~1 min per product: the a_n are degree 70 in z; SetupEnd.vo takes ~3 min). `setup_end_ok`: the END
   values are at [false; true] of `main_setup`'s output; `main_end`: for `input_of W`, with `wtau W` (W, then τ's
   words at 17–22) as the valuation.
+- **Final, in progress (stopped 2026-12-04):** done and committed (`de32250`): `Cert/IR.v` `BZero d n` (the
+  program's `zero_check`: `Verify` of the or-chain; `cfacts` gives `f = 0`), `Cert/Decompile.v` (`decompile_ck`
+  pattern `_, Comp body (Jet Verify)` → `BZero`), `Cert/Guards.v` (`guardsp`/`resolve`/`cfacts_guarded`: lifts
+  `QCHUNK`'s TOP2 guards through argument packs; `noread`/`setp`/`noread_sound`: an input part never read can be
+  replaced), `justfile` `main_final := '2112112'` → `Generated/MainFinal.v`, `Main/Final.v` (~23 s): `ID_t` (the
+  identity check, `main_final_eq`), `id_ir`, `env_av` (variables: state 0–20, c_p c_m X_B Y_B 21–24, m1 = X1 Y1
+  25 26, X 27, END 28–34, Q's 10 chunks 35–114 (tree ((((0,1),(2,3)),(4,5)),((6,7),(8,9))), chunk k at
+  35+8k), r z 115 116; h replaced by VUnit at `HQ`), `id_spec`, `id_fact_val`, `id_identity`: eqp (`s_val` rho)
+  (`qz_val` rho * `mz_val` rho). Uncommitted: `Main/Start.v` `loop_end` now also gives `0 <= X < 2^256` (needed
+  to match X's word); compiles.
+  **Next (B), (C), in a new section of `Main/Final.v`:** (B) `inst`/`plain`/`inst_matches` (Q's value from words
+  `Qw`, as an assumption on witness `wq`: `eval w wq VUnit = Some (q_value Qw)`, `q_value Qw := inst (fun i =>
+  Qw (i-35)) q_av`); `rho_f` (piecewise: sval for i<21, restv (i-21), [fe X1; fe Y1; fe X], END `en (i-28)`, fe
+  (Qw (i-35)), [fe R; fe Zw]); `env_matches` (each piece by `matches_weaken` + `wk` (StepOk) + cbv rho_f;
+  `word_matches` for single words; KB < 2^256 by vm_compute). (C) `r1_eq` (FROB3_2 = f2mul (OMEGA,0) FROB1_2 by
+  vm_compute; OMEGA = fe C8807, checked), `r2_eq` (f2neg FROB3_3 = FROB1_3, to check), `last_rel_eq`
+  (last_relation = N pn − D pd), `final_s` (rewrite `combine_relations`, then those, then m1_ok's X1, Y1;
+  `cbn [Z.pow Z.pow_pos Pos.iter]`; `repeat setoid_rewrite mod_eqp; ring`; keep R1/R2/R3 rewrites at Z-op
+  positions: no Proper for `rsub (num_ring z)`), `final_qz` (qz_val/mz_val vs `qz_at z Qw * (z (z^12 − 18 z^6 +
+  82))`), `setup_rz` (a = VPair _ (w2 W 15)), then `main_final_identity`: from `main_start_ok` (tau := map (fun
+  i => fe (wtau W i)) [17..22]), `main_end`, `main_final_eq`, `id_identity`. Then the hash checks (n10945: r =
+  finalize h; n10947: z = finalize(add32(init, r), Q.OOO, Q.OOI, Q.OI, Q.IO, Q.II by `Sha256Ctx8Add 9`); jets
+  `eq_256_words`, `verify_bit`), Check.v entries, `just prove`.
 - **Next step:** `final` (after the loop). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
@@ -583,3 +606,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   terms (use `repeat setoid_rewrite`); after `-` bullets, `all:` does not reach the other goals (use `3-7:`
   first); `rewrite` with an `eqp` lemma not under `setoid_rewrite` rewrites its unfolded `mod` form. `just prove`
   4 min 15 s (SetupEnd.vo ~3 min), 77 closed. Next: `final` after the loop.
+- 2026-12-04: M5 final started: `BZero`, `Cert/Guards.v` (guardsp, noread), `Generated/MainFinal.v`, `Main/Final.v`
+  (`id_identity`: a run of the identity check that succeeds has S(z) = Q'(z^2) z M(z) in its input's variables),
+  committed `de32250`; `loop_end` carries X's bound. Stopped (usage limit) before (B) matching the real input and (C)
+  the link to `combine_relations`; see **Resume here**, "Final, in progress".

@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after setup's on-curve checks (`setup_on_curve`, `main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, setup done: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -39,7 +39,18 @@ level below, never from its code.
   recursion, on top of `decompile`, which must not grow: 175 MB .vo); `setup_ck` (the 8 lets, then the checks)
   decompiles to `ck_ir` (`ck_ir_ok` by reflexivity), whose 4 facts give the curve equations by `ring` in
   `Cert/Zp.v`'s setoid ring (`eqp_via`: through the fact).
-- **Next step:** `final`, and setup's `final` layer (curve checks, END values). Done in setup: `Generated/MainSetup.v`
+- **END values (done):** `Main/SetupEnd.v`. τ comes from a 64-entry table by bits 248..253 of the public input
+  word X0 (`select_const`, not aligned: bit by bit, `btree`), which the checker cannot read. So: `sh2 s t`
+  (`eval_sh2`: on (τ, y), each occurrence of s on t's own input becomes `Take Iden`) takes τ's select (`tsel`, 2
+  occurrences) out of `en_t`; `en2` decompiles with plain `decompile`, and `acheck` runs on (`tau_in`, `y_out`):
+  τ's 6 words are the variables 17–22 (bound p − 1, `tau_tab_ok` by computation), `y_out` the 8 lets' aval
+  (`y_ir`). `tsel_eval`: τ = `tau_val (tau_digit X0)` (`y_word`: the bit paths reach X0 through setup's first
+  repacking layer). `setup_end_spec`: matches `en_out`; `en_out_ok`: its expressions are `end_val` (pn, −pd =
+  `last_relation`'s factors without N, D; r^4, z r, z^12, z^14, z^16), by `eqp_prod4`(`_neg`) then one `ring`
+  per factor (~1 min per product: the a_n are degree 70 in z; SetupEnd.vo takes ~3 min). `setup_end_ok`: the END
+  values are at [false; true] of `main_setup`'s output; `main_end`: for `input_of W`, with `wtau W` (W, then τ's
+  words at 17–22) as the valuation.
+- **Next step:** `final` (after the loop). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
   ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok`, `setup_sr_spec` (the checker, with
@@ -51,10 +62,8 @@ level below, never from its code.
   `main_start_ok` reaches it from main's input `input_of W` (17 words, `words_ok W`: each below 2^256, an
   assumption on the input's type like `leaves_typed`), rho i = `fe (W i)` (`Prover.seal` writes the points and a_c
   by `to_mont`, and reads r, z by `from_mont`), a_c below 2^254 by `TOP2_correct` (`input_matches`).
-  To do: (a) `setup_core`'s `final` layer: the curve checks are done (`setup_on_curve`); left are the END values
-  (`en_t` in `setup_final_eq`): `pairing.py: END = [pn, npd, r4, zr, z12, z14, z16]`, pn/pd the products of
-  (A1 ∓ t1)(A2 ± t2)(A3 ∓ t3)(At ∓ z), At = a_c at τ (`select_const`), npd = −pd by `mul_const`; try
-  `decompile_ck` on `en_t` first (a probe like the old `ck_fail`), add templates to `decompile_ck` only. (b) after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)),
+  To do: (a) setup is done (curve checks, END values). Note for `final`: `loop_end`'s τ must be `map fe
+  (tau_words (tau_digit (W 0)))`, the same τ as `main_end`'s variables 17–22. (b) after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)),
   `n10965` (a_i < r), `n10970`/`n10974` (the zero check of S(z) − Q(z)M(z) with `combine_relations`, and the two
   hashes with `sha_256_block`: r from the transcript h of `loop_end`, z from (r, Q)).
   Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
@@ -282,11 +291,12 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [ ] `main`: `just prove` writes and translates it (as `export.py` does the export); the 90 witness nodes, each used
   once in the tree unfolding, so the by-name environment is sound (checked by computation, from M7b); the Merkle
   binding (`binding.root_check`).
-- [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
+- [x] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it),
   `lin_const` in the IR (`BLin`), (st, run) by the checker (`setup_sr_spec`), and they are the loop's start
   (`Main/Start.v`: `setup_linv`, `setup_loop_ok`), from main's input words (`main_start_ok`), and the curve
-  checks (`Main/SetupChecks.v`: `setup_on_curve`, `main_on_curve`). Left: the END values (with τ) for `final`.
+  checks (`Main/SetupChecks.v`: `setup_on_curve`, `main_on_curve`), the END values with τ selected
+  (`Main/SetupEnd.v`: `tsel_eval`, `main_end`).
 - [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
@@ -564,3 +574,12 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   mod_eqp` (`f2mul` has `mod p`s), through `eqp_via`; `main_on_curve` lifts it to `input_of W` (`input_matches`,
   `TOP2_correct`; rho must be given explicitly, higher-order unification fails). Check.v: `cfacts_sound`,
   `setup_on_curve`, `main_on_curve`. `just prove` 71 s, 71 closed. Next: setup's END values.
+- 2026-12-04: M5 setup done: the END values (`Main/SetupEnd.v`). Probe: `decompile_ck` fails on `en_t` at τ's
+  `select_const` (a `Case` tree on 6 bits of the public input, leaves = 2 wide constants: 4 + 2 words). No new IR
+  block: `sh2` takes the select out (a general lemma, `eval_sh2`), so τ's words become checker inputs 17–22 and
+  `en2` decompiles unchanged; `tsel_eval` reads the select (`btree`, `bits6`, `y_word`). `en_out`: 7 words, pn
+  and −pd keep the product shape ((F1 F2) F3) F4 (−pd times p − 1), so `eqp_prod4` + one `ring` per factor; a
+  single `ring` would expand a degree ~280 product. Traps: `rewrite_strat (bottomup mod_eqp)` segfaults on these
+  terms (use `repeat setoid_rewrite`); after `-` bullets, `all:` does not reach the other goals (use `3-7:`
+  first); `rewrite` with an `eqp` lemma not under `setoid_rewrite` rewrites its unfolded `mod` form. `just prove`
+  4 min 15 s (SetupEnd.vo ~3 min), 77 closed. Next: `final` after the loop.

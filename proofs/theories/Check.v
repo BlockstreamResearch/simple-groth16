@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -103,6 +103,14 @@ Print Assumptions main_start_ok.
 Goal True. Proof. idtac "setup_on_curve, main_on_curve (main): a run of setup that succeeds has -A, C on E (y^2 = x^3 + 3) and B on E' (y^2 = x^3 + 3/xi)". Abort.
 Print Assumptions setup_on_curve.
 Print Assumptions main_on_curve.
+Goal True. Proof. idtac "eval_sh2, tsel_eval, setup_end_spec (main): tau's select taken out of setup's END part (tau = entry (X0 / 2^248) mod 64 of the table, X0 the public input word); with tau's words as variables 17-22 the checker reads the END values". Abort.
+Print Assumptions eval_sh2.
+Print Assumptions tsel_eval.
+Print Assumptions setup_end_spec.
+Goal True. Proof. idtac "en_out_ok, setup_end_ok, main_end (main): setup's END values in F_p: pn, -pd (last_relation's factors), r^4, z r, z^12, z^14, z^16". Abort.
+Print Assumptions en_out_ok.
+Print Assumptions setup_end_ok.
+Print Assumptions main_end.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

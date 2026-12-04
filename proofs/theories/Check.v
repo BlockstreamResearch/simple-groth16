@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -111,6 +111,19 @@ Goal True. Proof. idtac "en_out_ok, setup_end_ok, main_end (main): setup's END v
 Print Assumptions en_out_ok.
 Print Assumptions setup_end_ok.
 Print Assumptions main_end.
+Goal True. Proof. idtac "guardsp_sound, cfacts_guarded, noread_sound: a check's guards through argument packs, and an input part it never reads". Abort.
+Print Assumptions guardsp_sound.
+Print Assumptions cfacts_guarded.
+Print Assumptions noread_sound.
+Goal True. Proof. idtac "id_identity (main): a run of final's identity check that succeeds has S(z) = Q'(z^2) z M(z) in its input's variables". Abort.
+Print Assumptions id_identity.
+Goal True. Proof. idtac "env_matches, final_s, final_qz, main_final_identity (main): on main's input, combine_rels of the relations at z = Q'(z^2) z (z^12 - 18 z^6 + 82) in F_p". Abort.
+Print Assumptions env_matches.
+Print Assumptions final_s.
+Print Assumptions final_qz.
+Print Assumptions main_final_identity.
+Goal True. Proof. idtac "main_final_hashes (main): r = SHA(h), h the transcript after the loop, and z = SHA(r, Q)". Abort.
+Print Assumptions main_final_hashes.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

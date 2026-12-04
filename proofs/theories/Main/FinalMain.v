@@ -6,10 +6,11 @@
     [env_av]'s variables ([env_matches]).  Then [final_s] ([combine_relations], with ω X1 = π^3(B)'s x part
     ([r1_eq]), Y1 its y part ([r2_eq]) and the last relation as N pn − D pd ([last_rel_eq])) and [final_qz]
     (Q'(z^2) z M(z), [qz_at]) give [main_final_identity]: a run of [main_final] after setup that succeeds has
-    [combine_rels] of the relations at z equal to Q'(z^2) z (z^12 − 18 z^6 + 82) in F_p. *)
+    [combine_rels] of the relations at z equal to Q'(z^2) z (z^12 − 18 z^6 + 82) in F_p.  [main_final_hashes]: and
+    r = SHA(h), h the transcript after the loop, and z = SHA(r, Q) ([z_ctx]). *)
 
 From Stdlib Require Import List ZArith Lia Setoid Bool String.
-From Groth16 Require Import Simplicity.Value Simplicity.Term Simplicity.Layout Arith.Constants Arith.Blocks Cert.Zp Cert.IR Cert.Guards.
+From Groth16 Require Import Simplicity.Value Simplicity.Sha256 Simplicity.Jets Simplicity.Term Simplicity.Layout Arith.Constants Arith.Blocks Cert.Zp Cert.IR Cert.Guards.
 From Groth16 Require Import Pairing.Bounds Pairing.Relations Pairing.Bridge Generated.Functions Generated.MainLoop Generated.MainSteps Generated.MainSetup Generated.MainFinal.
 From Groth16 Require Import Functions.StepD Main.StepOk Main.Loop Main.LoopInv Main.Bodies Main.WinStepF Main.Values Main.Horner Main.Setup Main.Start Main.SetupEnd Main.Final.
 Import ListNotations. Open Scope Z_scope.
@@ -224,4 +225,76 @@ Proof.
     + reflexivity.
     + reflexivity.
   - rewrite HI. apply final_qz; reflexivity.
+Qed.
+
+(** ** The two hashes
+
+    r = SHA(h) ([n10945]) and z = SHA(r, Q) ([n10947]), as the context operations compute them. *)
+
+(** A 256-bit equality check, [verify (t == s)]: if it succeeds and s is the word R, t is R. *)
+Lemma eqv_ok w t s x u R :
+  eval w (Comp (Comp (Pair t s) (Jet Eq256)) (Jet Verify)) x = Some u -> eval w s x = Some (encode 8 R) -> 0 <= R < 2 ^ 256 ->
+  (forall d, eval w t x = Some d -> exists D, d = encode 8 D) -> eval w t x = Some (encode 8 R).
+Proof.
+  intros H Hs HR Ht. cbn [eval] in H. destruct (eval w t x) as [d|]; [|discriminate H].
+  destruct (Ht d eq_refl) as [D ->]. rewrite Hs in H. rewrite <- (encode_mod 8 D) in H |- *.
+  pose proof (modulus_8) as Hm. pose proof (Z.mod_pos_bound D (modulus 8) ltac:(rewrite Hm; lia)) as HD.
+  rewrite eq_256_words in H by (rewrite <- Hm; lia). rewrite verify_bit in H.
+  destruct (Z.eqb_spec (D mod modulus 8) R) as [<-|]; [reflexivity | discriminate H].
+Qed.
+
+Lemma finalize_word c d : sha_finalize c = Some d -> exists D, d = encode 8 D.
+Proof. unfold sha_finalize. destruct (ctx_read c) as [[[[? ?] ?] ?]|]; intros H; [injection H as <-; eauto | discriminate]. Qed.
+
+(** z's hash: init, r's 32 bytes, then Q's five 512-byte parts. *)
+Definition sadd (n : nat) (c : option value) (d : value) : option value :=
+  match c with Some c => sha_add n (VPair c d) | None => None end.
+Definition z_ctx (r Q : value) : option value :=
+  match Q with
+  | VPair (VPair (VPair q0 q1) q2) (VPair q3 q4) =>
+      sadd 9 (sadd 9 (sadd 9 (sadd 9 (sadd 9 (sadd 5 (sha_init VUnit) r) q0) q1) q2) q3) q4
+  | _ => None
+  end.
+
+Lemma n10942_ctx w x en Q R Zw : eval w n10942 (VPair (VPair x en) (VPair Q (VPair R Zw))) = z_ctx R Q.
+Proof.
+  destruct Q as [| a | a | [| b | b | [| c | c | q0 q1] q2] [| d | d | q3 q4]];
+    cbv [n10942 n10941 n10940 n10939 n10938 n10937 n10936]; cbn [eval jet_sem]; unfold z_ctx, sadd;
+    repeat match goal with |- context [match ?c with Some _ => _ | None => _ end] =>
+      lazymatch c with context [match _ with _ => _ end] => fail | _ => destruct c end end; reflexivity.
+Qed.
+
+(** So a run of [main_final] after setup that succeeds has r = SHA(h), h the transcript after the loop's 88
+    leaves (from setup's [n1488]), and z = SHA(r, Q), Q the witness [wq]. *)
+Theorem main_final_hashes W w a u :
+  words_ok W -> leaves_typed w -> eval w main_setup (input_of W) = Some a -> eval w main_final a = Some u ->
+  (exists h0 h, eval w n1488 (input_of W) = Some h0 /\ fold_left (tstep w) ksteps (Some h0) = Some h /\
+     sha_finalize h = Some (encode 8 (W 15%nat))) /\
+  (exists Q, eval w wq VUnit = Some Q /\
+     match z_ctx (encode 8 (W 15%nat)) Q with Some c => sha_finalize c | None => None end = Some (encode 8 (W 16%nat))).
+Proof.
+  intros HW Ht Ha Hu.
+  destruct (setup_rz w _ a Ha) as [b Hb]. cbv [input_of w2] in Hb. subst a.
+  destruct b as [| | | b0 en]; [| | |].
+  all: rewrite main_final_eq in Hu; cbn [eval] in Hu.
+  1-3: destruct (eval w n10848 _); [discriminate Hu | discriminate Hu].
+  destruct (eval w n10848 _) as [S|] eqn:ES; [|discriminate Hu].
+  destruct (eval w wq _) as [Q|] eqn:EQ; [|discriminate Hu].
+  destruct (eval w ID_t _) as [r0|] eqn:EI; [|discriminate Hu].
+  destruct (eval w n10945 _) as [u1|] eqn:E1; [|discriminate Hu].
+  destruct (eval w n10947 _) as [u2|] eqn:E2; [|discriminate Hu].
+  pose proof (main_start_ok W (main_tau W) w _ S HW Ht Ha ES) as HL.
+  unfold loop_end in HL. cbv beta zeta in HL. destruct HL as (h0 & m1 & X & Hh0 & _ & _ & _ & Hl).
+  unfold linv in Hl. cbv beta zeta in Hl.
+  destruct Hl as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hht & _).
+  split.
+  - exists h0, h. split; [exact Hh0|]. split; [exact Hht|].
+    apply (eqv_ok w n10935 (Drop (Drop (Take Iden))) _ _ (W 15%nat)) in E1; [| reflexivity | apply HW; lia |].
+    + exact E1.
+    + intros d Hd. cbn [n10935 eval jet_sem] in Hd. exact (finalize_word _ _ Hd).
+  - exists Q. split; [reflexivity|].
+    apply (eqv_ok w n10943 (Drop (Drop (Drop Iden))) _ _ (W 16%nat)) in E2; [| reflexivity | apply HW; lia |].
+    + cbv [n10943] in E2. cbn [eval jet_sem] in E2. rewrite n10942_ctx in E2. exact E2.
+    + intros d Hd. cbv [n10943] in Hd. cbn [eval jet_sem] in Hd. rewrite n10942_ctx in Hd.
+      destruct (z_ctx _ _) as [c|]; [exact (finalize_word _ _ Hd) | discriminate Hd].
 Qed.

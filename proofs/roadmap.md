@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, setup done: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, setup and final done (`main_final_identity`, `main_final_hashes`, `Main/FinalMain.v`); before them, setup: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -50,30 +50,24 @@ level below, never from its code.
   per factor (~1 min per product: the a_n are degree 70 in z; SetupEnd.vo takes ~3 min). `setup_end_ok`: the END
   values are at [false; true] of `main_setup`'s output; `main_end`: for `input_of W`, with `wtau W` (W, then τ's
   words at 17–22) as the valuation.
-- **Final, in progress (stopped 2026-12-04):** done and committed (`de32250`): `Cert/IR.v` `BZero d n` (the
-  program's `zero_check`: `Verify` of the or-chain; `cfacts` gives `f = 0`), `Cert/Decompile.v` (`decompile_ck`
-  pattern `_, Comp body (Jet Verify)` → `BZero`), `Cert/Guards.v` (`guardsp`/`resolve`/`cfacts_guarded`: lifts
-  `QCHUNK`'s TOP2 guards through argument packs; `noread`/`setp`/`noread_sound`: an input part never read can be
-  replaced), `justfile` `main_final := '2112112'` → `Generated/MainFinal.v`, `Main/Final.v` (~23 s): `ID_t` (the
-  identity check, `main_final_eq`), `id_ir`, `env_av` (variables: state 0–20, c_p c_m X_B Y_B 21–24, m1 = X1 Y1
-  25 26, X 27, END 28–34, Q's 10 chunks 35–114 (tree ((((0,1),(2,3)),(4,5)),((6,7),(8,9))), chunk k at
-  35+8k), r z 115 116; h replaced by VUnit at `HQ`), `id_spec`, `id_fact_val`, `id_identity`: eqp (`s_val` rho)
-  (`qz_val` rho * `mz_val` rho). Uncommitted: `Main/Start.v` `loop_end` now also gives `0 <= X < 2^256` (needed
-  to match X's word); compiles.
-  **Next (B), (C), in a new section of `Main/Final.v`:** (B) `inst`/`plain`/`inst_matches` (Q's value from words
-  `Qw`, as an assumption on witness `wq`: `eval w wq VUnit = Some (q_value Qw)`, `q_value Qw := inst (fun i =>
-  Qw (i-35)) q_av`); `rho_f` (piecewise: sval for i<21, restv (i-21), [fe X1; fe Y1; fe X], END `en (i-28)`, fe
-  (Qw (i-35)), [fe R; fe Zw]); `env_matches` (each piece by `matches_weaken` + `wk` (StepOk) + cbv rho_f;
-  `word_matches` for single words; KB < 2^256 by vm_compute). (C) `r1_eq` (FROB3_2 = f2mul (OMEGA,0) FROB1_2 by
-  vm_compute; OMEGA = fe C8807, checked), `r2_eq` (f2neg FROB3_3 = FROB1_3, to check), `last_rel_eq`
-  (last_relation = N pn − D pd), `final_s` (rewrite `combine_relations`, then those, then m1_ok's X1, Y1;
-  `cbn [Z.pow Z.pow_pos Pos.iter]`; `repeat setoid_rewrite mod_eqp; ring`; keep R1/R2/R3 rewrites at Z-op
-  positions: no Proper for `rsub (num_ring z)`), `final_qz` (qz_val/mz_val vs `qz_at z Qw * (z (z^12 − 18 z^6 +
-  82))`), `setup_rz` (a = VPair _ (w2 W 15)), then `main_final_identity`: from `main_start_ok` (tau := map (fun
-  i => fe (wtau W i)) [17..22]), `main_end`, `main_final_eq`, `id_identity`. Then the hash checks (n10945: r =
-  finalize h; n10947: z = finalize(add32(init, r), Q.OOO, Q.OOI, Q.OI, Q.IO, Q.II by `Sha256Ctx8Add 9`); jets
-  `eq_256_words`, `verify_bit`), Check.v entries, `just prove`.
-- **Next step:** `final` (after the loop). Done in setup: `Generated/MainSetup.v`
+- **Final (done):** `Main/Final.v` (~23 s): `ID_t` (the identity check, `main_final_eq`) decompiles with
+  `decompile_ck` (`Cert/IR.v` `BZero`: the program's `zero_check`, a `Verify` of the or-chain); its input's h (a
+  SHA context) is never read (`Cert/Guards.v` `noread`/`setp`), Q's words are below 2^254 by `QCHUNK`'s guards
+  lifted through the argument packs (`guardsp`, `cfacts_guarded`); `cfacts` gives one fact: `id_identity`. Its
+  variables (`env_av`): state 0–20, c_p c_m X_B Y_B 21–24, X1 Y1 25 26, X 27, END 28–34, Q's 10 chunks 35–114
+  (chunk k at 35 + 8k, Q's tree ((((0,1),(2,3)),(4,5)),((6,7),(8,9)))), r z 115 116.
+  `Main/FinalMain.v` (~13 s): `rho_f`/`env_matches` (the real input matches), `final_s` (`combine_relations`, with
+  `r1_eq`: FROB3_2 = ω FROB1_2, `r2_eq`: −FROB3_3 = FROB1_3, `last_rel_eq`), `final_qz`, `setup_rz`,
+  `main_final_identity`, `main_final_hashes` (`eqv_ok`, `z_ctx`). Q is an assumption on the witness:
+  `eval w wq VUnit = Some (q_value Qw)`, its 80 words below 2^256 (as `leaves_typed`). `loop_end` now also gives
+  0 <= X < 2^256. Lessons: under a section with the `Zp` setoid ring, Z's own `ring` is shadowed (prove pure-Z
+  steps outside it); `f_equal` and conversion `reflexivity` between differently spelled loop folds hang (state
+  lemmas over abstract values, e.g. `final_s_val` with `en j` equations, and instantiate them).
+- **Next step:** M5's range check (`n10965`: the public input a_i < r, 64-bit limbs) and `main_impl` (main's
+  whole run: `main = comp w_in (comp (pair (comp @O (comp X unit)) (comp (pair n10970 @OO) n10974)) unit)`, X =
+  `pair (comp main_setup main_final) n10965` at path 21121); the binding (`n10970`/`n10974`, `sig_all_hash`) waits
+  for M7b.
+- **Earlier next-step notes:** `final` (after the loop). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
   ((st, h), run), h = `n1488`'s value, a_c passes `TOP2`); `setup_sr_ok`, `setup_sr_spec` (the checker, with
@@ -324,8 +318,12 @@ The boxes below are proven on `main` first, then carried to `export`.
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
   (`m1_ok`, X's range, the initial state) comes from `setup`.
-- [ ] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
-  Done: the Horner sums (`Main/Horner.v`: `horner_loop`, `combine_relations`).
+- [x] `final`: `horner_end`, the zero check of S(z) − Q(z)·M(z), and ρ and z recomputed from the SHA-256 context.
+  Done: the Horner sums (`Main/Horner.v`: `horner_loop`, `combine_relations`); final imported
+  (`Generated/MainFinal.v`); the identity check by the checker (`Main/Final.v`: `BZero`, `guardsp`, `noread`,
+  `id_identity`); on main's input (`Main/FinalMain.v`: `main_final_identity`: combine_rels of the relations at z =
+  Q'(z^2) z (z^12 − 18 z^6 + 82), Q from the witness's 80 words; `main_final_hashes`: r = SHA(h), h the transcript
+  after the loop, z = SHA(r, Q) as context operations).
 - [ ] The range checks a_i < r.
 - [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
   are below 2^254, Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and
@@ -610,3 +608,6 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   (`id_identity`: a run of the identity check that succeeds has S(z) = Q'(z^2) z M(z) in its input's variables),
   committed `de32250`; `loop_end` carries X's bound. Stopped (usage limit) before (B) matching the real input and (C)
   the link to `combine_relations`; see **Resume here**, "Final, in progress".
+- 2026-12-04: M5 final done: `Main/FinalMain.v`: `main_final_identity` (on main's input, the identity check gives
+  combine_rels of the relations at z = Q'(z^2) z M(z) in F_p) and `main_final_hashes` (r = SHA(h), z = SHA(r, Q)).
+  `final` box ticked. `just prove`: 1 min 34 s (incremental), 86 closed. Next: the range check `n10965` and `main_impl`.

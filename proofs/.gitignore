@@ -1,0 +1,13 @@
+# Rocq build outputs
+*.vo
+*.vok
+*.vos
+*.glob
+.*.aux
+.*.cache
+Makefile.rocq
+Makefile.rocq.conf
+.Makefile.rocq.d
+
+# written by `just prove` (tools/simpl2rocq.py, tools/wit2rocq.py, tools/rel2rocq.py) from the .simpl files and the fixtures
+theories/Generated/

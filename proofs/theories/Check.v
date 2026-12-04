@@ -1,0 +1,143 @@
+(** * The results, and what they rest on
+
+    [just prove] builds this file, which needs every proof below, and prints for each theorem
+    the axioms it depends on.  "Closed under the global context" means none: the theorem
+    follows from the definitions alone (the model of [Simplicity/], whose jets are the
+    level-0 assumptions, see [README.md]). *)
+
+From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
+From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range.
+
+Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
+Print Assumptions reduce_exact.
+
+Goal True. Proof. idtac "reduce_mod_p (level 1): in F_p, the reduction is S R^-1". Abort.
+Print Assumptions reduce_mod_p.
+
+Goal True. Proof. idtac "fp_mul_correct (pilot): fp_mul.simpl accepts exactly the right witnesses". Abort.
+Print Assumptions fp_mul_correct.
+
+Goal True. Proof. idtac "BITS8_eval, DIGIT8_eval (level 0): a byte becomes its bits, and its value as a nested sum". Abort.
+Print Assumptions BITS8_eval.
+Print Assumptions DIGIT8_eval.
+
+Goal True. Proof. idtac "eval_select (level 0): the case tree on DIGIT8 reaches the table entry of the byte". Abort.
+Print Assumptions eval_select.
+
+Goal True. Proof. idtac "TOP2_correct (level 0): TOP2 accepts six words exactly when each is below 2^254". Abort.
+Print Assumptions TOP2_correct.
+Goal True. Proof. idtac "acheck_sound (level 1): the block IR's checker is sound, for every input". Abort.
+Print Assumptions acheck_sound.
+Goal True. Proof. idtac "cfacts_sound (level 1): a run of a checked term that succeeds satisfies every equation its eq-checks (BEq) test". Abort.
+Print Assumptions cfacts_sound.
+Goal True. Proof. idtac "EVAL_spec (level 1): EVAL returns a word within EVAL_HI whose field element is a(t), by Horner". Abort.
+Print Assumptions EVAL_spec.
+Goal True. Proof. idtac "guards_sound (level 1): a run that succeeds has passed its top-2-bit checks". Abort.
+Print Assumptions guards_sound.
+Goal True. Proof. idtac "STEP_D__spec (level 1): STEP_D_ gives the next loop state, within the loop's bounds, as the doubling step in F_p". Abort.
+Print Assumptions STEP_D__spec.
+Goal True. Proof. idtac "QCHUNK_spec (level 1): if QCHUNK succeeds, Q's 8 words are below 2^254 and it gives the next Horner sum, within its bound". Abort.
+Print Assumptions QCHUNK_spec.
+Goal True. Proof. idtac "T6_spec (level 1): T6 gives (sigma + B2, sigma - B2) at z, within its bounds". Abort.
+Print Assumptions T6_spec.
+Goal True. Proof. idtac "STEP_D_spec (level 1): if STEP_D succeeds, a is below 2^254 and it gives the next committed loop state, within the loop's bounds, as the doubling step in F_p". Abort.
+Print Assumptions STEP_D_spec.
+Goal True. Proof. idtac "STEP_A_spec (level 1): if STEP_A succeeds, a is below 2^254 and it gives the next committed loop state, within the loop's bounds, as the addition step in F_p". Abort.
+Print Assumptions STEP_A_spec.
+Goal True. Proof. idtac "relations_fixture, combine_fixture (spec): the port of pairing.relations gives the generator's 128 relations and S on the fixture". Abort.
+Print Assumptions relations_fixture.
+Print Assumptions combine_fixture.
+Goal True. Proof. idtac "stepd_step, stepdc_step, stepa_step (spec): on the loop's values at z, each step function's spec is one step of relations' loop, its relations added to se and so". Abort.
+Print Assumptions stepd_step.
+Print Assumptions stepdc_step.
+Print Assumptions stepa_step.
+Goal True. Proof. idtac "main_loop_term, main_loop_kinds (main): main's loop is its 88 steps in order, step k of kind STEPS[k], committing as COMMIT[k]". Abort.
+Print Assumptions main_loop_term.
+Print Assumptions main_loop_kinds.
+Goal True. Proof. idtac "body_d_, body_dc, body_am, body_ap (main): a shared step body that succeeds is its step function on its part of the state, the transcript absorbing the leaf, and the rest kept". Abort.
+Print Assumptions body_d_.
+Print Assumptions body_dc.
+Print Assumptions body_am.
+Print Assumptions body_ap.
+Goal True. Proof. idtac "step_d_ok, step_dc_ok, step_ap_ok, step_am_ok (main): a shared step of main's loop that succeeds takes a state matching Relations' state at z (and se, so) to one matching the next, the committed words below 2^254; n1501_neg: n1501 is -Y_B". Abort.
+Print Assumptions step_d_ok.
+Print Assumptions step_dc_ok.
+Print Assumptions step_ap_ok.
+Print Assumptions step_am_ok.
+Print Assumptions n1501_neg.
+Goal True. Proof. idtac "loop_inv, shared_step_ok (main): if each step keeps the invariant, a run of main's loop that succeeds ends in Relations' state at z with se, so its Horner sums; the 81 shared steps keep it, given their leaf and constants (leaf_ok)". Abort.
+Print Assumptions loop_inv.
+Print Assumptions shared_step_ok.
+Goal True. Proof. idtac "win_step_ok, step39_ok .. step76_ok (main): the 5 addition steps with windows keep the invariant, given their leaf, constants and windows at X (wleaf_ok)". Abort.
+Print Assumptions win_step_ok.
+Print Assumptions step39_ok.
+Print Assumptions step46_ok.
+Print Assumptions step52_ok.
+Print Assumptions step67_ok.
+Print Assumptions step76_ok.
+Goal True. Proof. idtac "win_step_okF, step86_ok, step87_ok (main): the Frobenius steps F1, F2 keep the invariant, given their leaf, constants, windows and, for F1, m1 = psi(B) (m1_ok); steps_ok: so do all 88 steps". Abort.
+Print Assumptions win_step_okF.
+Print Assumptions step86_ok.
+Print Assumptions step87_ok.
+Print Assumptions steps_ok.
+Goal True. Proof. idtac "leaf_ok_all, wleaf_gen, main_steps_ok, main_loop_ok (main): with the witness's values (values_of) and the program's line constants (LINES), the leaves and constants give the step lemmas' premises, if each leaf has its declared type (leaves_typed); so a run of the loop that succeeds ends in Relations' state". Abort.
+Print Assumptions leaf_ok_all.
+Print Assumptions wleaf_gen.
+Print Assumptions main_steps_ok.
+Print Assumptions main_loop_ok.
+Goal True. Proof. idtac "horner_loop, combine_relations (main): the loop's sums se and so are combine_rels' even and odd sums over the steps' relations, so combine_rels of relations is so r^2 + R3 + r z ((se r^2 + R1) r^2 + R2)". Abort.
+Print Assumptions horner_loop.
+Print Assumptions combine_relations.
+Goal True. Proof. idtac "setup_start (main): a run of main's setup (main_setup, the part of main before the loop) that succeeds checks a_c by TOP2 and starts the loop on ((st, h), run), from its core's ((st, run), end) and n1488's transcript h". Abort.
+Print Assumptions setup_start.
+Goal True. Proof. idtac "setup_sr_ok, setup_sr_spec (main): setup's core without its checks and END values (setup_sr) gives its (st, run), and the checker (with lin_const, BLin) gives them as bounds and field expressions in the input's words". Abort.
+Print Assumptions setup_sr_ok.
+Print Assumptions setup_sr_spec.
+Goal True. Proof. idtac "setup_linv, setup_loop_ok (main): setup's (st, run) are the loop's start at z (N = c_m, D = c_p, B, se = so = 0, m1 = psi(B), X the public input), so a run of setup then the loop that succeeds ends in Relations' state after the 88 steps (linv)". Abort.
+Print Assumptions setup_linv.
+Print Assumptions setup_loop_ok.
+Goal True. Proof. idtac "input_matches, main_start_ok (main): main's input from 17 256-bit words (the points and a_c in Montgomery form, as Prover.seal writes them) matches the checker's input, a_c by TOP2; so a run of setup then the loop on them that succeeds ends in loop_end". Abort.
+Print Assumptions input_matches.
+Print Assumptions main_start_ok.
+Goal True. Proof. idtac "setup_on_curve, main_on_curve (main): a run of setup that succeeds has -A, C on E (y^2 = x^3 + 3) and B on E' (y^2 = x^3 + 3/xi)". Abort.
+Print Assumptions setup_on_curve.
+Print Assumptions main_on_curve.
+Goal True. Proof. idtac "eval_sh2, tsel_eval, setup_end_spec (main): tau's select taken out of setup's END part (tau = entry (X0 / 2^248) mod 64 of the table, X0 the public input word); with tau's words as variables 17-22 the checker reads the END values". Abort.
+Print Assumptions eval_sh2.
+Print Assumptions tsel_eval.
+Print Assumptions setup_end_spec.
+Goal True. Proof. idtac "en_out_ok, setup_end_ok, main_end (main): setup's END values in F_p: pn, -pd (last_relation's factors), r^4, z r, z^12, z^14, z^16". Abort.
+Print Assumptions en_out_ok.
+Print Assumptions setup_end_ok.
+Print Assumptions main_end.
+Goal True. Proof. idtac "guardsp_sound, cfacts_guarded, noread_sound: a check's guards through argument packs, and an input part it never reads". Abort.
+Print Assumptions guardsp_sound.
+Print Assumptions cfacts_guarded.
+Print Assumptions noread_sound.
+Goal True. Proof. idtac "id_identity (main): a run of final's identity check that succeeds has S(z) = Q'(z^2) z M(z) in its input's variables". Abort.
+Print Assumptions id_identity.
+Goal True. Proof. idtac "env_matches, final_s, final_qz, main_final_identity (main): on main's input, combine_rels of the relations at z = Q'(z^2) z (z^12 - 18 z^6 + 82) in F_p". Abort.
+Print Assumptions env_matches.
+Print Assumptions final_s.
+Print Assumptions final_qz.
+Print Assumptions main_final_identity.
+Goal True. Proof. idtac "main_final_hashes (main): r = SHA(h), h the transcript after the loop, and z = SHA(r, Q)". Abort.
+Print Assumptions main_final_hashes.
+Goal True. Proof. idtac "n10965_eq, main_range (main): main's range check is lt_const_check of the public input word against r; a run that succeeds has W 0 < r". Abort.
+Print Assumptions n10965_eq.
+Print Assumptions main_range.
+
+Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
+Print Assumptions mul_spec.
+Print Assumptions sqr_spec.
+Print Assumptions mul_const_spec.
+Print Assumptions reduce_dot_spec.
+Print Assumptions lin_const_spec.
+Print Assumptions add_spec.
+Print Assumptions neg_spec.
+Print Assumptions sub_spec.
+Print Assumptions assert_eq_const_spec.
+Print Assumptions zero_check_spec.
+Print Assumptions eq_check_spec.
+Print Assumptions lt_const_spec.

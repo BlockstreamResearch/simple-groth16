@@ -40,8 +40,9 @@ Section WinLoop.
     destruct (Hlc se so s) as [Hlf Hd].
     destruct (step_wa_ok w z r v lines COMMIT cm cp k kd s rels se so st h ra rc cpw cmw xbw ybw m1 X
                 lam a1 a2 d S' b0 b1 b2 b3 b4 b5 l fin R Hkd Hc Ha Hw Hl Hchk Hfo HX Hst Hrun Hrest Hlf Hd Hev)
-      as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
+      as (slope & crel & st2 & h' & Hrels & Hh & -> & Hlo & Hst2).
     rewrite Ek, (pstep_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrels Hc).
+    split; [|intros _; eexists _, _; split; [exact Hlv | exact Hlo]].
     unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
     split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Hc; exact Hh|]. split; [exact Hst2|].
     split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
@@ -78,8 +79,9 @@ Section WinLoop.
     destruct (Hlc se so s) as [Hlf Hd].
     destruct (step_wf_ok w z r v lines COMMIT cm cp k kd s rels se so st h ra rc cpw cmw xbw ybw m1 X
                 lam a1 a2 d S' b0 b1 b2 b3 b4 b5 l fin R Hkd Hm1 Hc Ha Hw Hl Hchk Hfo HX Hst Hrun Hrest Hlf Hd Hev)
-      as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
+      as (slope & crel & st2 & h' & Hrels & Hh & -> & Hlo & Hst2).
     rewrite Ek, (pstep_two _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrels Hc).
+    split; [|intros _; eexists _, _; split; [exact Hlv | exact Hlo]].
     unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
     split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Hc; exact Hh|]. split; [exact Hst2|].
     split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].

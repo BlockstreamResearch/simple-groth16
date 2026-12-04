@@ -8,13 +8,14 @@
 
     w_in's value is (the 17 input words, a word for the binding): [input_of W] with [words_ok W], an assumption on
     its type like [leaves_typed].  [main_impl]: a run of [main_with B] that succeeds has −A, C on E and B on E',
-    the public input below r, the identity [combine_rels] of the relations at z = Q'(z^2) z M(z) in F_p, r =
+    the public input below r, the committed words below 2^254 (a_c, every committed leaf's a ([leaf_low]), Q's
+    80 words), the identity [combine_rels] of the relations at z = Q'(z^2) z M(z) in F_p, r =
     SHA(transcript) and z = SHA(r, Q). *)
 
 From Stdlib Require Import List ZArith Lia String.
 From Groth16 Require Import Simplicity.Value Simplicity.Sha256 Simplicity.Term Arith.Constants Arith.Blocks Cert.Zp.
 From Groth16 Require Import Pairing.Relations Generated.Functions Generated.MainLoop Generated.MainSetup Generated.MainFinal Generated.MainRange.
-From Groth16 Require Import Main.Loop Main.LoopInv Main.Values Main.Start Main.SetupChecks Main.SetupEnd Main.FinalMain Main.Range.
+From Groth16 Require Import Functions.Words Main.Loop Main.LoopInv Main.Values Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Main.FinalMain Main.Range.
 Import ListNotations. Open Scope Z_scope.
 
 Definition w_in : term := Witness "w_in".
@@ -28,6 +29,9 @@ Theorem main_impl W e Qw w B u :
   (on_g1 (fe (W 1%nat)) (fe (W 2%nat)) /\ on_g2 (fe (W 3%nat), fe (W 4%nat)) (fe (W 5%nat), fe (W 6%nat)) /\
    on_g1 (fe (W 7%nat)) (fe (W 8%nat))) /\
   W 0%nat < FR /\
+  Forall (fun x => x < 2 ^ 254) [W 9%nat; W 10%nat; W 11%nat; W 12%nat; W 13%nat; W 14%nat] /\
+  (forall n, (n < 88)%nat -> leaf_low w n) /\
+  (forall j, (j < 80)%nat -> Qw j < 2 ^ 254) /\
   (exists X, 0 <= X < 2 ^ 256 /\ fe X = fe (W 0%nat) mod p /\
      let z := fe (W 16%nat) in let r := fe (W 15%nat) in
      eqp (combine_rels (num_ring z) (relations (num_ring z) (main_values W w X) LINES COMMIT) (parities COMMIT) r)
@@ -43,6 +47,11 @@ Proof.
   destruct (eval w n10965 (input_of W)) as [u2|] eqn:Er; [|try destruct (eval w B _); discriminate Hu].
   split; [exact (main_on_curve W w a HW Ea)|].
   split; [exact (main_range W w u2 HW Er)|].
-  split; [exact (main_final_identity W w a u1 Qw HW Ht HQ Hq Ea Ef)|].
-  exact (main_final_hashes W w a u1 HW Ht Ea Ef).
+  split.
+  { destruct (setup_start w _ a Ea) as (ac & _ & _ & _ & _ & Hac & Htop & _).
+    cbn [input_of] in Hac. subst ac. unfold w2 in Htop.
+    apply (TOP2_correct w); [|exact Htop]. repeat apply Forall_cons; try apply Forall_nil; apply HW; lia. }
+  destruct (main_final_identity W w a u1 Qw HW Ht HQ Hq Ea Ef) as [HQl HId].
+  destruct (main_final_hashes W w a u1 HW Ht Ea Ef) as [Hlow Hh].
+  split; [exact Hlow|]. split; [exact HQl|]. split; [exact HId|]. exact Hh.
 Qed.

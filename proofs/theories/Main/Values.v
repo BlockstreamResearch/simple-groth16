@@ -255,6 +255,7 @@ Section Leaves.
     leaves_typed w -> 0 <= X < 2 ^ 256 -> m1_ok z v m1 ->
     eval w (Take (Take Iden)) a = Some S0 -> linv z r v cm cp (VPair m1 (encode 8 X)) acc0 ht0 S0 ->
     eval w main_loop_last a = Some S ->
-    linv z r v cm cp (VPair m1 (encode 8 X)) (fold_left (pstep z r v LINES cm cp) ksteps acc0) (fold_left (tstep w) ksteps ht0) S.
+    linv z r v cm cp (VPair m1 (encode 8 X)) (fold_left (pstep z r v LINES cm cp) ksteps acc0) (fold_left (tstep w) ksteps ht0) S /\
+    (forall n, (n < 88)%nat -> leaf_low w n).
   Proof. intros Ht HX Hm1. apply loop_inv, (main_steps_ok m1 Ht HX Hm1). Qed.
 End Leaves.

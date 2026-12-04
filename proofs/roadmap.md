@@ -67,8 +67,9 @@ level below, never from its code.
 - **main_impl (done, binding as a parameter):** `Main/Impl.v`: `main_impl` for `main_with B`, any binding term
   B (the binding uses `sig_all_hash`: M7b). Assumptions: `words_ok W` (w_in's value is (`input_of W`, e)),
   `leaves_typed w`, wq's value is `q_value Qw` with 80 words below 2^256.
-- **Next step:** (a) state the committed words below 2^254 in `main_impl` (the loop's a's: from the steps'
-  `STEP_D` guards; Q: `guardsp_sound` on `id_ir`), or (b) `export_impl` (the export: the same body, inputs as the
+- **Committed words below 2^254 (done, option (a)):** `main_impl` states a_c, every committed leaf
+  (`leaf_low w n`, `Main/LoopInv.v`) and Q's words below 2^254.
+- **Next step:** (b) `export_impl` (the export: the same body, inputs as the
   argument; `Generated/Verifier.v`), or (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
   binding by reflexivity, and the binding box). Earlier plan for `main_impl` (main's
   whole run: `main = comp w_in (comp (pair (comp @O (comp X unit)) (comp (pair n10970 @OO) n10974)) unit)`, X =
@@ -340,8 +341,9 @@ The boxes below are proven on `main` first, then carried to `export`.
   B) unit), `main_check` (path 211) = comp @O (comp (pair (comp main_setup main_final) n10965) unit), written by
   hand from main's tree (checked by reflexivity against main's text with M7b, as the cuts); `main_impl`: curves,
   W 0 < r, combine_rels at z = Q'(z^2) z M(z), r = SHA(transcript), z = SHA(r, Q), given `words_ok W` (w_in =
-  (input_of W, e)), `leaves_typed w`, wq = `q_value Qw`. Left: the committed words below 2^254 in the statement
-  (the loop's a's, Q: the checker has them, `guardsp_sound`), `export_impl`.
+  (input_of W, e)), `leaves_typed w`, wq = `q_value Qw`; and the committed words below 2^254: a_c (setup's
+  `TOP2`), every committed leaf (`leaf_low`: `step_ok` and `loop_inv` now carry it, from the step lemmas'
+  `step_leaf F_HI`), Q's 80 words (`id_tight_ok`, `inst_bound`). Left: `export_impl`; the binding (M7b).
 
 ### M6a: Field and curve algebra (L2)
 
@@ -632,3 +634,6 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `export_impl`). Next: see **Resume here**, "Next step" (a)–(c).
 - 2026-12-04: Decision (user): take option (a) next: state the committed words below 2^254 in `main_impl` (Q's 80
   words, the loop's a's, a_c), before `export_impl` (b) and M7b (c).
+- 2026-12-04: Option (a) done: `main_impl` also states the committed words below 2^254: a_c, every committed leaf
+  (`leaf_low`; `step_ok`, `loop_inv`, `main_loop_ok`, `loop_end` extended), Q's 80 words (`id_tight_ok`,
+  `inst_bound`, `main_final_identity`). `just prove`: 1 min 38 s, 91 closed. Next: (b) `export_impl` or (c) M7b.

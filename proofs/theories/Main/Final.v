@@ -68,6 +68,14 @@ Proof.
   apply Forall_cons_iff in HF as [HF _]. exact HF.
 Qed.
 
+(** And its input matches [id_tight]: Q's words below 2^254, by [QCHUNK]'s guards. *)
+Lemma id_tight_ok rho w e r :
+  matches rho (setp HQ VUnit e) env_av -> eval w ID_t e = Some r -> matches rho (setp HQ VUnit e) id_tight.
+Proof.
+  intros Hm He. rewrite <- (noread_sound w ID_t HQ VUnit e id_noread), <- id_ir_ok in He.
+  rewrite <- id_tighten. exact (matches_tighten_all rho _ _ env_av Hm (guardsp_sound w id_ir _ _ He)).
+Qed.
+
 (** ** The fact
 
     ω = N(FROB1_2), the cube root of unity of psi^2: −psi^3(B) at ζ is (ω X1, Y1) ([pairing.py: s_at_z]). *)

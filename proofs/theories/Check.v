@@ -117,7 +117,9 @@ Print Assumptions cfacts_guarded.
 Print Assumptions noread_sound.
 Goal True. Proof. idtac "id_identity (main): a run of final's identity check that succeeds has S(z) = Q'(z^2) z M(z) in its input's variables". Abort.
 Print Assumptions id_identity.
+Print Assumptions id_tight_ok.
 Goal True. Proof. idtac "env_matches, final_s, final_qz, main_final_identity (main): on main's input, combine_rels of the relations at z = Q'(z^2) z (z^12 - 18 z^6 + 82) in F_p". Abort.
+Print Assumptions inst_bound.
 Print Assumptions env_matches.
 Print Assumptions final_s.
 Print Assumptions final_qz.
@@ -127,7 +129,7 @@ Print Assumptions main_final_hashes.
 Goal True. Proof. idtac "n10965_eq, main_range (main): main's range check is lt_const_check of the public input word against r; a run that succeeds has W 0 < r". Abort.
 Print Assumptions n10965_eq.
 Print Assumptions main_range.
-Goal True. Proof. idtac "main_impl (main, the binding B as a parameter until M7b): a run of comp w_in (comp (pair M B) unit) that succeeds has -A, C on E and B on E', the public input below r, combine_rels at z = Q'(z^2) z M(z) in F_p, r = SHA(transcript), z = SHA(r, Q)". Abort.
+Goal True. Proof. idtac "main_impl (main, the binding B as a parameter until M7b): a run of comp w_in (comp (pair M B) unit) that succeeds has -A, C on E and B on E', the public input below r, the committed words below 2^254 (a_c, the loop's committed leaves, Q), combine_rels at z = Q'(z^2) z M(z) in F_p, r = SHA(transcript), z = SHA(r, Q)". Abort.
 Print Assumptions main_impl.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.

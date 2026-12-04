@@ -67,6 +67,11 @@ Definition tabs (n : nat) (h l : value) : option value :=
 Definition tstep (w : env) (ht : option value) (ik : nat * kind) : option value :=
   match ht, leafv w (fst ik) with Some h, Some l => tabs (fst ik) h l | _, _ => None end.
 
+(** Step n's committed words below 2^254, if it commits: its leaf matches [step_leaf F_HI] (lambda any words, a's
+    6 words at most [F_HI]; under any valuation, only the bounds count), as [STEP_D]'s and [STEP_A]'s [TOP2] give. *)
+Definition leaf_low (w : env) (n : nat) : Prop :=
+  nth n COMMIT false = true -> exists l rho, leafv w n = Some l /\ matches rho l (step_leaf F_HI).
+
 Section Loop.
   Variables (w : env) (z r : Z) (v : values) (lines : list (fp2 * fp2)) (cm cp : Z) (mo : value).
 
@@ -88,24 +93,28 @@ Section Loop.
 
   Definition step_ok (n : nat) : Prop :=
     forall acc ht S S', linv acc ht S -> step_eval w (nth n main_loop (LOwn Unit Unit)) S = Some S' ->
-      linv (pstep acc (n, nth n STEPS KD)) (tstep w ht (n, nth n STEPS KD)) S'.
+      linv (pstep acc (n, nth n STEPS KD)) (tstep w ht (n, nth n STEPS KD)) S' /\ leaf_low w n.
 
   Theorem loop_inv a S0 acc0 ht0 S :
     (forall n, (n < 88)%nat -> step_ok n) ->
     eval w (Take (Take Iden)) a = Some S0 -> linv acc0 ht0 S0 ->
-    eval w main_loop_last a = Some S -> linv (fold_left pstep ksteps acc0) (fold_left (tstep w) ksteps ht0) S.
+    eval w main_loop_last a = Some S ->
+    linv (fold_left pstep ksteps acc0) (fold_left (tstep w) ksteps ht0) S /\ (forall n, (n < 88)%nat -> leaf_low w n).
   Proof.
     intros Hok H0 Hinv0 H. rewrite <- main_loop_term, (loop_eval _ _ _ main_loop_closed), H0 in H.
     change (fold_left (obind w) main_loop (Some S0) = Some S) in H.
     assert (Hn : forall n, (n <= 88)%nat -> forall S', fold_left (obind w) (firstn n main_loop) (Some S0) = Some S' ->
-                   linv (fold_left pstep (firstn n ksteps) acc0) (fold_left (tstep w) (firstn n ksteps) ht0) S').
+                   linv (fold_left pstep (firstn n ksteps) acc0) (fold_left (tstep w) (firstn n ksteps) ht0) S' /\
+                   forall m, (m < n)%nat -> leaf_low w m).
     { induction n as [|n IH]; intros Hn S' HS.
-      - cbn in HS |- *. injection HS as <-. exact Hinv0.
+      - cbn in HS |- *. injection HS as <-. split; [exact Hinv0 | intros; lia].
       - rewrite (firstn_snoc _ _ (LOwn Unit Unit)) in HS by (rewrite length_main_loop; lia).
         rewrite (firstn_snoc _ _ (0%nat, KD)) by (unfold ksteps; rewrite length_combine, length_seq, length_STEPS; lia).
         rewrite fold_left_app in HS. rewrite !fold_left_app. cbn [fold_left] in HS |- *.
         destruct (fold_left (obind w) (firstn n main_loop) (Some S0)) as [S1|] eqn:E1; [|discriminate HS].
-        rewrite nth_ksteps by lia. exact (Hok n ltac:(lia) _ _ _ _ (IH ltac:(lia) S1 eq_refl) HS). }
+        rewrite nth_ksteps by lia. destruct (IH ltac:(lia) S1 eq_refl) as [HI1 HI2].
+        destruct (Hok n ltac:(lia) _ _ _ _ HI1 HS) as [Hl Hlow]. split; [exact Hl|].
+        intros m Hm. destruct (Nat.eq_dec m n) as [->|]; [exact Hlow | apply HI2; lia]. }
     specialize (Hn 88%nat (le_n _) S).
     rewrite firstn_all2 in Hn by (rewrite length_main_loop; lia).
     rewrite firstn_all2 in Hn by (unfold ksteps; rewrite length_combine, length_seq, length_STEPS; lia).
@@ -164,8 +173,9 @@ Section Loop.
       destruct (Hlc se so s) as [Hl Hd].
       destruct (step_dc_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw mo)
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hl Hd Hev)
-        as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
+        as (slope & crel & st2 & h' & Hrels & Hh & -> & Hlo & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
+      split; [|intros _; eexists _, _; split; [exact Hlv | exact Hlo]].
       unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
       split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Ec'; exact Hh|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
@@ -174,6 +184,7 @@ Section Loop.
       destruct (step_d_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc (rest cpw cmw xbw ybw mo)
                   l c S' Ec' Hw Hst Hrun Hl Hd Hev) as (slope & st2 & h' & Hrels & Hh & -> & Hst2).
       rewrite (pstep_one _ _ _ _ _ _ _ Hrels Ec').
+      split; [|intros Hc; rewrite Ec' in Hc; discriminate Hc].
       unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
       split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Ec'; exact Hh|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
@@ -182,8 +193,9 @@ Section Loop.
       destruct (Hlc se so s) as [Hl Hd].
       destruct (step_ap_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw mo
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hrest Hl Hd Hev)
-        as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
+        as (slope & crel & st2 & h' & Hrels & Hh & -> & Hlo & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
+      split; [|intros _; eexists _, _; split; [exact Hlv | exact Hlo]].
       unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
       split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Ec'; exact Hh|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].
@@ -192,8 +204,9 @@ Section Loop.
       destruct (Hlc se so s) as [Hl Hd].
       destruct (step_am_ok w z r v lines COMMIT cm cp n s rels se so st h ra rc cpw cmw xbw ybw mo
                   lam a1 a2 c S' b0 b1 b2 b3 b4 b5 Ec' Hw Ha Hst Hrun Hrest Hl Hd Hev)
-        as (slope & crel & st2 & h' & Hrels & Hh & -> & _ & Hst2).
+        as (slope & crel & st2 & h' & Hrels & Hh & -> & Hlo & Hst2).
       rewrite (pstep_two _ _ _ _ _ _ _ _ Hrels Ec').
+      split; [|intros _; eexists _, _; split; [exact Hlv | exact Hlo]].
       unfold linv. cbn [fst snd]. exists st2, h', ra, rc, cpw, cmw, xbw, ybw. split; [reflexivity|].
       split; [unfold tstep, tabs; cbn [fst]; rewrite Hlv, Ec'; exact Hh|]. split; [exact Hst2|].
       split; [exact (run_keep _ _ _ _ _ _ _ _ _ _ Hrun) | exact Hrest].

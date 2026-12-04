@@ -137,7 +137,8 @@ Definition loop_end (rho : nat -> Z) (tau : list Z) (w : env) (x S : value) : Pr
     m1_ok z v m1 /\
     linv z (rho 15%nat) v (start_cm z v) (start_cp z v) (VPair m1 (encode 8 X))
       (fold_left (pstep z (rho 15%nat) v LINES (start_cm z v) (start_cp z v)) ksteps ((start_s0 z v, []), (0, 0)))
-      (fold_left (tstep w) ksteps (Some h)) S.
+      (fold_left (tstep w) ksteps (Some h)) S /\
+    (forall n, (n < 88)%nat -> leaf_low w n).
 
 (** A run of setup, then of the loop from setup's output a, that succeeds ends there. *)
 Corollary setup_loop_ok rho tau w x a S :

@@ -47,10 +47,37 @@ Proof.
   - reflexivity.
 Qed.
 
+(** [rebound h A]: A with every bound h; [avars A]: its words' variables. *)
+Fixpoint rebound (h : Z) (A : aval) : aval :=
+  match A with AWord _ f => AWord h f | APair a b => APair (rebound h a) (rebound h b) | AUnit => AUnit end.
+Fixpoint avars (A : aval) : list nat :=
+  match A with AWord _ (PVar i) => [i] | AWord _ _ => [] | APair a b => avars a ++ avars b | AUnit => [] end.
+
+(** Words placed by [inst] that match A with bound h are at most h. *)
+Lemma inst_bound Wd h A rho :
+  (forall i, 0 <= Wd i < 2 ^ 256) -> matches rho (inst Wd A) (rebound h A) -> forall i, In i (avars A) -> Wd i <= h.
+Proof.
+  intros HW. induction A as [h0 f | a IHa b IHb |]; cbn [inst rebound avars]; intros Hm i Hi.
+  - destruct f as [n| | | |]; [| destruct Hi.. ]. destruct Hi as [<-|[]].
+    destruct Hm as (X & HX & HXr & HX2 & _). apply (f_equal (decode 8)) in HX.
+    rewrite !decode_encode_small in HX by (rewrite modulus_8; first [apply HW | lia]). injection HX as ->. lia.
+  - destruct Hm as [Ha Hb]. apply in_app_or in Hi as [Hi|Hi]; eauto.
+  - destruct Hi.
+Qed.
+
 Definition q_value (Qw : nat -> Z) : value := inst (fun i => Qw (i - 35)%nat) q_av.
 
 Lemma q_plain : plain q_av = true.
 Proof. vm_compute. reflexivity. Qed.
+
+Lemma q_vars : avars q_av = seq 35 80.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma id_tight_shape : exists t1 t3, id_tight = APair t1 (APair (rebound F_HI q_av) t3).
+Proof.
+  exists (match id_tight with APair a _ => a | _ => AUnit end), (match id_tight with APair _ (APair _ c) => c | _ => AUnit end).
+  vm_compute. reflexivity.
+Qed.
 
 Definition rho_f (z r se so : Z) (s : lstate (num_ring z)) (v : values) (cm cp X1 Y1 X : Z) (en : nat -> Z)
   (Qw : nat -> Z) (R Zw : Z) (i : nat) : Z :=
@@ -194,6 +221,7 @@ Definition main_values (W : nat -> Z) (w : env) (X : Z) : values :=
 Theorem main_final_identity W w a u Qw :
   words_ok W -> leaves_typed w -> (forall j, 0 <= Qw j < 2 ^ 256) -> eval w wq VUnit = Some (q_value Qw) ->
   eval w main_setup (input_of W) = Some a -> eval w main_final a = Some u ->
+  (forall j, (j < 80)%nat -> Qw j < 2 ^ 254) /\
   exists X, 0 <= X < 2 ^ 256 /\ fe X = fe (W 0%nat) mod p /\
     let z := fe (W 16%nat) in let r := fe (W 15%nat) in
     eqp (combine_rels (num_ring z) (relations (num_ring z) (main_values W w X) LINES COMMIT) (parities COMMIT) r)
@@ -208,13 +236,19 @@ Proof.
   destruct (eval w n10848 _) as [S|] eqn:ES; [|discriminate Hu]. rewrite Hq' in Hu.
   destruct (eval w ID_t _) as [r0|] eqn:EI; [|discriminate Hu].
   pose proof (main_start_ok W (main_tau W) w _ S HW Ht Ha ES) as HL.
-  unfold loop_end in HL. cbv beta zeta in HL. destruct HL as (h & m1 & X & _ & HX & HfX & Hm1 & Hl).
+  unfold loop_end in HL. cbv beta zeta in HL. destruct HL as (h & m1 & X & _ & HX & HfX & Hm1 & Hl & _).
   destruct Hm1 as (X1 & Y1 & -> & HX1 & HY1 & FX1 & FY1).
   unfold linv in Hl. cbv beta zeta in Hl.
   destruct Hl as (st & h' & ra & rc & cpw & cmw & xbw & ybw & -> & _ & Hst & Hrun & Hrest).
   epose proof (env_matches _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hst Hrun Hrest HX1 HY1 HX Hmen HQw (HW 15%nat ltac:(lia)) (HW 16%nat ltac:(lia))) as HM.
   assert (HM' : matches _ (setp HQ VUnit (VPair (VPair (VPair (VPair st h') (VPair (VPair ra rc) (rest cpw cmw xbw ybw (VPair (VPair (encode 8 X1) (encode 8 Y1)) (encode 8 X))))) en) (VPair (q_value Qw) (VPair (encode 8 (W 15%nat)) (encode 8 (W 16%nat)))))) env_av) by exact HM.
   pose proof (id_identity _ w _ r0 HM' EI) as HI.
+  split.
+  { pose proof (id_tight_ok _ w _ r0 HM' EI) as HT. destruct id_tight_shape as (t1 & t3 & Et). rewrite Et in HT.
+    cbn [setp HQ matches] in HT. destruct HT as [_ [Hqt _]].
+    pose proof (inst_bound (fun i => Qw (i - 35)%nat) F_HI q_av _ (fun i => HQw (i - 35)%nat) Hqt) as HB.
+    rewrite q_vars in HB. intros j Hj. specialize (HB (35 + j)%nat ltac:(apply in_seq; lia)).
+    replace (35 + j - 35)%nat with j in HB by lia. unfold F_HI in HB. lia. }
   exists X. split; [exact HX|]. split; [exact HfX|]. cbv zeta.
   match type of HI with eqp (s_val ?rh) _ => transitivity (s_val rh) end.
   - symmetry. eapply final_s_val.
@@ -264,10 +298,12 @@ Proof.
       lazymatch c with context [match _ with _ => _ end] => fail | _ => destruct c end end; reflexivity.
 Qed.
 
-(** So a run of [main_final] after setup that succeeds has r = SHA(h), h the transcript after the loop's 88
-    leaves (from setup's [n1488]), and z = SHA(r, Q), Q the witness [wq]. *)
+(** So a run of [main_final] after setup that succeeds has every committed leaf's words below 2^254 ([leaf_low]),
+    r = SHA(h), h the transcript after the loop's 88 leaves (from setup's [n1488]), and z = SHA(r, Q), Q the
+    witness [wq]. *)
 Theorem main_final_hashes W w a u :
   words_ok W -> leaves_typed w -> eval w main_setup (input_of W) = Some a -> eval w main_final a = Some u ->
+  (forall n, (n < 88)%nat -> leaf_low w n) /\
   (exists h0 h, eval w n1488 (input_of W) = Some h0 /\ fold_left (tstep w) ksteps (Some h0) = Some h /\
      sha_finalize h = Some (encode 8 (W 15%nat))) /\
   (exists Q, eval w wq VUnit = Some Q /\
@@ -284,7 +320,7 @@ Proof.
   destruct (eval w n10945 _) as [u1|] eqn:E1; [|discriminate Hu].
   destruct (eval w n10947 _) as [u2|] eqn:E2; [|discriminate Hu].
   pose proof (main_start_ok W (main_tau W) w _ S HW Ht Ha ES) as HL.
-  unfold loop_end in HL. cbv beta zeta in HL. destruct HL as (h0 & m1 & X & Hh0 & _ & _ & _ & Hl).
+  unfold loop_end in HL. cbv beta zeta in HL. destruct HL as (h0 & m1 & X & Hh0 & _ & _ & _ & Hl & Hlow). split; [exact Hlow|].
   unfold linv in Hl. cbv beta zeta in Hl.
   destruct Hl as (st & h & ra & rc & cpw & cmw & xbw & ybw & -> & Hht & _).
   split.

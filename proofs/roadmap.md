@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, setup, final and the range check done (`main_final_identity`, `main_final_hashes`, `Main/FinalMain.v`; `main_range`, `Main/Range.v`); before them, setup: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, setup, final, the range check and `main_impl` (binding as a parameter, `Main/Impl.v`) done (`main_final_identity`, `main_final_hashes`, `Main/FinalMain.v`; `main_range`, `Main/Range.v`); before them, setup: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -64,7 +64,13 @@ level below, never from its code.
   steps outside it); `f_equal` and conversion `reflexivity` between differently spelled loop folds hang (state
   lemmas over abstract values, e.g. `final_s_val` with `en j` equations, and instantiate them).
 - **Range check (done):** `Main/Range.v`: `main_range` (W 0 < r, r = `FR`).
-- **Next step:** `main_impl` (main's
+- **main_impl (done, binding as a parameter):** `Main/Impl.v`: `main_impl` for `main_with B`, any binding term
+  B (the binding uses `sig_all_hash`: M7b). Assumptions: `words_ok W` (w_in's value is (`input_of W`, e)),
+  `leaves_typed w`, wq's value is `q_value Qw` with 80 words below 2^256.
+- **Next step:** (a) state the committed words below 2^254 in `main_impl` (the loop's a's: from the steps'
+  `STEP_D` guards; Q: `guardsp_sound` on `id_ir`), or (b) `export_impl` (the export: the same body, inputs as the
+  argument; `Generated/Verifier.v`), or (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
+  binding by reflexivity, and the binding box). Earlier plan for `main_impl` (main's
   whole run: `main = comp w_in (comp (pair (comp @O (comp X unit)) (comp (pair n10970 @OO) n10974)) unit)`, X =
   `pair (comp main_setup main_final) n10965` at path 21121); the binding (`n10970`/`n10974`, `sig_all_hash`) waits
   for M7b.
@@ -330,6 +336,12 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
   are below 2^254, Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and
   z = SHA256(ρ, Q).
+  Done for `main`, the binding as a parameter: `Main/Impl.v`: `main_with B` = comp w_in (comp (pair `main_check`
+  B) unit), `main_check` (path 211) = comp @O (comp (pair (comp main_setup main_final) n10965) unit), written by
+  hand from main's tree (checked by reflexivity against main's text with M7b, as the cuts); `main_impl`: curves,
+  W 0 < r, combine_rels at z = Q'(z^2) z M(z), r = SHA(transcript), z = SHA(r, Q), given `words_ok W` (w_in =
+  (input_of W, e)), `leaves_typed w`, wq = `q_value Qw`. Left: the committed words below 2^254 in the statement
+  (the loop's a's, Q: the checker has them, `guardsp_sound`), `export_impl`.
 
 ### M6a: Field and curve algebra (L2)
 
@@ -615,3 +627,6 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `final` box ticked. `just prove`: 1 min 34 s (incremental), 86 closed. Next: the range check `n10965` and `main_impl`.
 - 2026-12-04: M5 range check done: `Generated/MainRange.v`, `Main/Range.v` (`main_range`: W 0 < r). Range box
   ticked. `just prove`: 1 min 29 s, 88 closed. Next: `main_impl`.
+- 2026-12-04: M5 `main_impl` for main with the binding as a parameter: `Main/Impl.v` (`main_with B`, `main_check`,
+  `main_impl`). `just prove`: 1 min 36 s, 89 closed. The M5 `main_impl` box stays open (committed words below 2^254,
+  `export_impl`). Next: see **Resume here**, "Next step" (a)–(c).

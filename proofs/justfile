@@ -15,6 +15,8 @@ main_loop := 'n10848'
 main_setup := '2112111'
 # The part of main after the loop: final (the identity check and the two hashes). MainFinal.v is it.
 main_final := '2112112'
+# main's range check a_0 < r (the public input word against the scalar field's modulus). MainRange.v is it.
+main_range := 'n10965'
 # Definitions of the export that theories/Tests/BlocksExport.v checks against the blocks of Arith/Blocks.v.
 samples := 'n60,n63,n70,n74,n75,n76,n127,n1002,n10965'
 
@@ -47,6 +49,7 @@ prove: export main
     {{ python }} tools/loop2rocq.py {{ out }}/main.simpl theories/Generated/MainSteps.v
     {{ python }} tools/simpl2rocq.py {{ out }}/main.simpl theories/Generated/MainSetup.v --sub main_setup main {{ main_setup }} --only main_setup --outside 'Generated.Functions Generated.MainLoop' {{ main_loop }},{{ functions }}
     {{ python }} tools/simpl2rocq.py {{ out }}/main.simpl theories/Generated/MainFinal.v --sub main_final main {{ main_final }} --only main_final --outside 'Generated.Functions Generated.MainLoop' {{ main_loop }},{{ functions }}
+    {{ python }} tools/simpl2rocq.py {{ out }}/main.simpl theories/Generated/MainRange.v --only {{ main_range }} --outside 'Generated.Functions Generated.MainLoop' {{ main_loop }},{{ functions }}
     {{ python }} tools/simpl2rocq.py {{ out }}/groth16_verifier.simpl theories/Generated/Samples.v --only {{ samples }}
     {{ python }} tools/wit2rocq.py {{ out }}/groth16.wit theories/Generated/Witness.v --cases {{ fixture }}/cases.json
     {{ python }} tools/rel2rocq.py {{ fixture }} theories/Generated/RelTest.v

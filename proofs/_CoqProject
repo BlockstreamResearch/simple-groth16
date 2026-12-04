@@ -29,6 +29,7 @@ theories/Generated/MainLoop.v
 theories/Generated/MainSteps.v
 theories/Generated/MainSetup.v
 theories/Generated/MainFinal.v
+theories/Generated/MainRange.v
 theories/Main/Loop.v
 theories/Main/Bodies.v
 theories/Main/StepOk.v
@@ -39,6 +40,7 @@ theories/Main/SetupChecks.v
 theories/Main/SetupEnd.v
 theories/Main/Final.v
 theories/Main/FinalMain.v
+theories/Main/Range.v
 theories/Main/Windows.v
 theories/Main/WindowsF.v
 theories/Main/WinStep.v

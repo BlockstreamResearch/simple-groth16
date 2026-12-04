@@ -84,7 +84,16 @@ level below, never from its code.
   words with the witness `henv (L, q_value Qw)`. `Main/Impl.v`: `main_impl`'s body factored out as
   `check_impl` (about `main_body`), its conclusion named `impl_spec`. `Generated/Verifier.v` (48 s) is now built by
   `just prove`.
-- **Next step:** (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
+- **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
+  box done (BN254's integers, on Stdlib's `Z`). Next: the fields box (F_p2, F_p6, F_p12 are fields), which needs
+  MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
+  in the switch yet, a download the user approves. First box:
+  `Math/BN254.v`: p, r, t from x, `ATE_NAF` = NAF(6x+2), `STEPS` has 65 doublings and 23 additions (by
+  computation); `Math/Prime.v`: Fermat's little theorem (the permutation argument), Pocklington's criterion
+  (F | N−1, F² > N, a^(N−1) ≡ 1, gcd(a^((N−1)/q) − 1, N) = 1 for the primes q of F), and a checker of list-shaped
+  certificates (each factor proven earlier in the list or 2), so p and r prime with no axioms (Stdlib has neither
+  Fermat nor Pocklington; CoqPrime would be a download).
+- **M7b (paused):** (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
   binding by reflexivity, and the binding box). Earlier plan for `main_impl` (main's
   whole run: `main = comp w_in (comp (pair (comp @O (comp X unit)) (comp (pair n10970 @OO) n10974)) unit)`, X =
   `pair (comp main_setup main_final) n10965` at path 21121); the binding (`n10970`/`n10974`, `sig_all_hash`) waits
@@ -365,8 +374,15 @@ The boxes below are proven on `main` first, then carried to `export`.
 
 Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the generator takes for granted.
 
-- [ ] BN254: p, r and t from x; p and r prime (Pocklington certificates); `ATE_NAF` is the NAF of 6x+2, and
-  `loop_steps()` gives 65 doublings and 23 additions.
+- [x] BN254: p, r and t from x; p and r prime (Pocklington certificates); `ATE_NAF` is the NAF of 6x+2, and
+  `loop_steps()` gives 65 doublings and 23 additions. Done, on Stdlib's `Z`: `Math/BN254.v` (`p_of_x`, `r_of_x`,
+  `r_trace`: r = p + 1 − t, t = 6x² + 1; `ate_naf_ok`: digits −1/0/1, non-adjacent, top digit 1, value 6x+2 (a
+  NAF; its uniqueness is not needed); `steps_count`: 65 D, 8 A+, 13 A−, F1, F2); `Main/Range.v`: `FR_eq`
+  (FR = r); `Math/Prime.v`: `fermat` (Stdlib has none: the permutation x ↦ a x mod q of 1..q−1), `pocklington`
+  (F = ∏ q^e | N−1, F² > N, a^(N−1) ≡ 1, no prime divisor of N divides a^((N−1)/q) − 1 ⇒ N prime: each prime
+  divisor d has F | d−1), `check_cert_ok` (list-shaped certificates, `Zpow_mod`, `Z.gcd`); `Math/Primes.v`
+  (generated once by `tools/prime_cert.py`, not by `just prove`: 69 entries, N−1 fully factored down to 2;
+  36 s): `p_prime`, `r_prime`.
 - [ ] Fields: F_p2 = F_p[u]/(u²+1) (p ≡ 3 mod 4), F_p6 = F_p2[v]/(v³−ξ) with ξ = 9+u not a cube, and
   F_p12 = F_p6[w]/(w²−v) with v not a square are fields.
 - [ ] Flat form: F_p[w]/M with M = w¹²−18w⁶+82 is isomorphic to the tower (`poly.from_tower`, `to_tower`, `phi`).
@@ -657,3 +673,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   witness nodes read from the hints; `Cert/Lift.v`'s checker `lift` proves it by computation (`export_main`, any
   env), so `export_impl` follows from `check_impl` (`main_impl`'s body, factored out). M5's `main_impl`/
   `export_impl` box ticked (main's binding: M7b). `just prove`: 1 min 51 s, 96 closed. Next: (c) M7b.
+- 2026-12-04: Switched from M7b to M6a (M7b needs M6b and M7a, which need M6a). M6a's first box done on Stdlib's
+  `Z`: `Math/BN254.v` (p, r, t from x; ATE_NAF a NAF of 6x+2; 65 D, 8 A+, 13 A−, F1, F2), `Math/Prime.v` (Fermat,
+  Pocklington, the certificate checker), `Math/Primes.v` (69 certificates from `tools/prime_cert.py`: p, r prime),
+  `FR_eq`. `just prove`: 1 min 52 s, 107 closed. Next: M6a's fields box, after MathComp is installed.

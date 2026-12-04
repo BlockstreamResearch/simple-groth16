@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -139,6 +139,21 @@ Print Assumptions export_lift.
 Print Assumptions export_main.
 Goal True. Proof. idtac "export_impl (export): a run of the export on main's words and hints (L, Q) that succeeds has what main_impl states (impl_spec), with the witness henv (L, Q)". Abort.
 Print Assumptions export_impl.
+Goal True. Proof. idtac "p_of_x, r_of_x, r_trace, FR_eq (M6a): p and r are BN254's polynomials at x, r = p + 1 - t with t = 6x^2 + 1, and the range check's FR is r". Abort.
+Print Assumptions p_of_x.
+Print Assumptions r_of_x.
+Print Assumptions r_trace.
+Print Assumptions FR_eq.
+Goal True. Proof. idtac "ate_naf_ok, steps_count (M6a): ATE_NAF is a non-adjacent form of 6x + 2 (top digit 1), and the loop has 65 doublings, 8 + 13 additions of +-Q and 2 Frobenius additions". Abort.
+Print Assumptions ate_naf_ok.
+Print Assumptions steps_count.
+Goal True. Proof. idtac "fermat, pocklington, check_cert_ok (M6a): Fermat's little theorem, Pocklington's criterion, and the certificate checker is sound". Abort.
+Print Assumptions fermat.
+Print Assumptions pocklington.
+Print Assumptions check_cert_ok.
+Goal True. Proof. idtac "p_prime, r_prime (M6a): p and r are prime (69 Pocklington certificates)". Abort.
+Print Assumptions p_prime.
+Print Assumptions r_prime.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

@@ -16,6 +16,9 @@ theories/Cert/IR.v
 theories/Cert/Zp.v
 theories/Pairing/Bounds.v
 theories/Pairing/Relations.v
+theories/Math/BN254.v
+theories/Math/Prime.v
+theories/Math/Primes.v
 theories/Cert/Decompile.v
 theories/Cert/Guards.v
 theories/Cert/Lift.v

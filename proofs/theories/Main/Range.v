@@ -6,11 +6,15 @@
 
 From Stdlib Require Import List ZArith Lia.
 From Groth16 Require Import Simplicity.Value Simplicity.Term Simplicity.Layout Arith.Blocks.
-From Groth16 Require Import Generated.Functions Generated.MainLoop Generated.MainRange Main.Start.
+From Groth16 Require Import Generated.Functions Generated.MainLoop Generated.MainRange Main.Start Math.BN254.
 Import ListNotations. Open Scope Z_scope.
 
 (** r: the scalar field's modulus, F_r of the public inputs. *)
 Definition FR : Z := 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001.
+
+(** It is BN254's r from x ([Math/BN254.v]: [r_of_x]; prime: [Math/Primes.v]). *)
+Lemma FR_eq : FR = BN_R.
+Proof. reflexivity. Qed.
 
 Lemma n10965_eq : n10965 = lt_const_t [false] FR.
 Proof. vm_compute. reflexivity. Qed.

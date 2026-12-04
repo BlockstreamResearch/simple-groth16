@@ -630,3 +630,5 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
 - 2026-12-04: M5 `main_impl` for main with the binding as a parameter: `Main/Impl.v` (`main_with B`, `main_check`,
   `main_impl`). `just prove`: 1 min 36 s, 89 closed. The M5 `main_impl` box stays open (committed words below 2^254,
   `export_impl`). Next: see **Resume here**, "Next step" (a)–(c).
+- 2026-12-04: Decision (user): take option (a) next: state the committed words below 2^254 in `main_impl` (Q's 80
+  words, the loop's a's, a_c), before `export_impl` (b) and M7b (c).

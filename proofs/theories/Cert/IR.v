@@ -90,7 +90,9 @@ Inductive blk : Type :=
 | BMulConst (a : blk) (c : Z)      (** [Fp.mul_const]: a c R^-1 *)
 | BRd (tree : blk) (sqs : list bool)  (** [Fp.reduce_dot]: tree packs the products' operands *)
 | BTop2 (q : list bool)             (** [top2_zero]: the word at q is below 2^254, or the program fails *)
-| BLin (ops : list (lop * Z)).     (** [Fp.lin_const]: the sum of the operands by the constants, reduced once *)
+| BLin (ops : list (lop * Z))      (** [Fp.lin_const]: the sum of the operands by the constants, reduced once *)
+| BEq (a b : blk) (c : Z) (n : nat)  (** [curve.eq_check]: a = b in F_p, or the program fails; see [cfacts] *)
+| BUnder (q : list bool) (b : blk).  (** b on the input's component at q *)
 
 Fixpoint compile (b : blk) : term :=
   match b with
@@ -105,6 +107,8 @@ Fixpoint compile (b : blk) : term :=
   | BRd t sqs => reduce_dot_t (compile t) sqs
   | BTop2 q => top2_check q
   | BLin ops => lin_const_t (map (fun oc => (lop_term (fst oc), snd oc)) ops)
+  | BEq a b c n => Comp (is_zero_t (sub_t (compile a) (compile b) c) n) (Jet Verify)
+  | BUnder q b => at_path q (compile b)
   end.
 
 (** *** The leaves of a [reduce_dot]: a word squared, or a pair of words *)
@@ -202,6 +206,8 @@ Fixpoint acheck (b : blk) (A : aval) : option aval :=
       | Some (l :: ls) => if lin_hi (l :: ls) <? CRT_MAX then Some (AWord (red_hi (lin_hi (l :: ls))) (lin_pe (l :: ls))) else None
       | _ => None
       end
+  | BEq _ _ _ _ => None  (* it may fail: its meaning is a fact ([cfacts]), not a value *)
+  | BUnder q b => match aget_path q A with Some X => acheck b X | None => None end
   end.
 
 (** ** Soundness *)
@@ -377,7 +383,8 @@ Theorem acheck_sound rho w b : forall A R v,
   exists r, eval w (compile b) v = Some r /\ matches rho r R.
 Proof.
   pose proof p_bounds. pose proof p_s_bounds. pose proof p_lt_ps.
-  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs | q | ops];
+  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs | q | ops
+                  | a IHa b IHb c n | q b IHb];
     intros A R v Hc Hm; cbn [acheck compile] in *.
   - destruct (matches_path rho q v A R Hm Hc) as [x [Hx HR]].
     exists x. rewrite eval_at_path, Hx. split; [reflexivity | exact HR].
@@ -453,6 +460,11 @@ Proof.
     rewrite Hops in HR.
     exists (encode 8 (reduce (lin_sum ts))). split; [exact HR|]. exists (reduce (lin_sum ts)). unfold mword.
     split; [reflexivity | split; [split; [lia | exact HRb] | split; [lia | rewrite HRf; exact He]]].
+  - discriminate.
+  - destruct (aget_path q A) as [X|] eqn:Eq; [|discriminate].
+    destruct (matches_path rho q v A X Hm Eq) as [x [Hx HX]].
+    destruct (IHb X R x Hc HX) as [r [Hr HR]].
+    exists r. rewrite eval_at_path, Hx. split; [exact Hr | exact HR].
 Qed.
 
 (** A function's lemma: its IR, checked on an abstract input. *)
@@ -524,7 +536,7 @@ Proof.
     apply Forall_app. split; [eapply IHb1 | eapply IHb2]; eassumption.
   - cbn [eval] in He. destruct (eval w (compile b1) v) as [x|] eqn:E1; [|discriminate].
     apply Forall_app. split; [eapply IHb1; exact E1|].
-    destruct b1 as [pa| | | | | | | | | |]; try apply Forall_nil.
+    destruct b1 as [pa| | | | | | | | | | | |]; try apply Forall_nil.
     cbn [compile] in E1. rewrite eval_at_path in E1.
     destruct (get_path pa v) as [u|] eqn:Ep; [|discriminate]. cbn [eval] in E1. injection E1 as <-.
     apply Forall_map. eapply Forall_impl; [|eapply IHb2; exact He].
@@ -564,3 +576,68 @@ Proof.
   intros <- Hc Hm He. pose proof (matches_tighten_all rho _ v A Hm (guards_sound w ir v r He)) as Ht.
   split; [exact Ht|]. destruct (acheck_sound rho w ir _ R v Hc Ht) as [r' [Hr' HR]]. congruence.
 Qed.
+
+(** ** Checks: the facts a run that succeeds has checked
+
+    [cfacts b A]: the equations in F_p (as pairs of field expressions over A's variables) that the [BEq]s of b
+    check, reading the values before them by [acheck]: a [BComp]'s first part is a value (a [let]) if [acheck]
+    reads it, else checks ([Sym.checks], then [Unit]).  [None] if a [BEq]'s operands are outside its bounds. *)
+Definition eq_ok (ha hb c : Z) (n : nat) : bool :=
+  (hb <=? c) && (c mod p =? 0) && (ha + c <? p_s) && (ha + c <? (Z.of_nat n + 1) * p) && (Z.of_nat n * p <? 2 ^ 256).
+
+Fixpoint cfacts (b : blk) (A : aval) : option (list (pexpr * pexpr)) :=
+  match b with
+  | BEq a c k n =>
+      match acheck a A, acheck c A with
+      | Some (AWord ha fa), Some (AWord hc fc) => if eq_ok ha hc k n then Some [(fa, fc)] else None
+      | _, _ => None
+      end
+  | BPair a c => match cfacts a A, cfacts c A with Some F1, Some F2 => Some (F1 ++ F2) | _, _ => None end
+  | BComp a c => match acheck a A with Some X => cfacts c X | None => cfacts a A end
+  | BUnder q c => match aget_path q A with Some X => cfacts c X | None => None end
+  | _ => Some []
+  end.
+
+(** [curve.eq_check] verifies [is_eq_flag]: [eq_check_t] up to where [Verify] sits. *)
+Lemma eq_check_verify w v a b c n :
+  eval w (Comp (is_zero_t (sub_t a b c) n) (Jet Verify)) v = eval w (eq_check_t a b c n) v.
+Proof. unfold eq_check_t, zero_check_t, is_zero_t. cbn [eval]. destruct (eval w (sub_t a b c) v); reflexivity. Qed.
+
+Definition fact_ok (rho : nat -> Z) (e : pexpr * pexpr) : Prop := pden rho (fst e) mod p = pden rho (snd e) mod p.
+
+Theorem cfacts_sound rho w b : forall A F v r,
+  cfacts b A = Some F -> matches rho v A -> eval w (compile b) v = Some r -> Forall (fact_ok rho) F.
+Proof.
+  pose proof p_bounds. pose proof p_s_bounds.
+  induction b as [q | a IHa b IHb | | a IHa b IHb | c | a IHa b IHb | a IHa c | a IHa c | t IHt sqs | q | ops
+                 | a IHa b IHb c n | q b IHb];
+    intros A F v r Hc Hm He; cbn [cfacts compile] in *;
+    try (injection Hc as <-; apply Forall_nil).
+  - destruct (cfacts a A) as [F1|] eqn:E1; [|discriminate]. destruct (cfacts b A) as [F2|] eqn:E2; [|discriminate].
+    injection Hc as <-. cbn [eval] in He.
+    destruct (eval w (compile a) v) as [x|] eqn:Ex; [|discriminate].
+    destruct (eval w (compile b) v) as [y|] eqn:Ey; [|discriminate].
+    apply Forall_app. split; [eapply IHa | eapply IHb]; eassumption.
+  - cbn [eval] in He. destruct (eval w (compile a) v) as [x|] eqn:Ex; [|discriminate].
+    destruct (acheck a A) as [X|] eqn:Ea.
+    + destruct (acheck_sound rho w a A X v Ea Hm) as [x' [Hx' HX]]. rewrite Ex in Hx'. injection Hx' as <-.
+      eapply IHb; eassumption.
+    + eapply IHa; eassumption.
+  - destruct (acheck a A) as [[ha fa| |]|] eqn:Ea; try discriminate.
+    destruct (acheck b A) as [[hb fb| |]|] eqn:Eb; try discriminate.
+    destruct (eq_ok ha hb c n) eqn:E; [|discriminate]. injection Hc as <-.
+    unfold eq_ok in E. rewrite !andb_true_iff, Z.leb_le, !Z.ltb_lt, Z.eqb_eq in E.
+    destruct E as [[[[E1 E2] E3] E4] E5].
+    destruct (acheck_sound rho w a A _ v Ea Hm) as [x [Hx [X HX]]].
+    destruct (acheck_sound rho w b A _ v Eb Hm) as [y [Hy [Y HY]]].
+    pose proof (mword_ew _ _ _ _ _ _ _ _ Hx HX) as EX. pose proof (mword_ew _ _ _ _ _ _ _ _ Hy HY) as EY.
+    destruct HX as [_ [HXb [_ HXf]]], HY as [_ [HYb [_ HYf]]].
+    rewrite eq_check_verify in He.
+    assert (Hs : succeeds w (eq_check_t (compile a) (compile b) c n) v) by (unfold succeeds; congruence).
+    apply (eq_check_spec w v _ _ X Y c n EX EY ltac:(lia) E2 ltac:(lia) ltac:(lia) E5) in Hs.
+    constructor; [|constructor]. unfold fact_ok. cbn [fst snd]. rewrite <- HXf, <- HYf. exact Hs.
+  - destruct (aget_path q A) as [X|] eqn:Eq; [|discriminate].
+    destruct (matches_path rho q v A X Hm Eq) as [x [Hx HX]].
+    rewrite eval_at_path, Hx in He. eapply IHb; eassumption.
+Qed.
+

@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, after setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 on `main`, after setup's on-curve checks (`setup_on_curve`, `main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -31,32 +31,14 @@ level below, never from its code.
   `values_of P B C ac tau w X` (lambda, a: `fe` of the leaves' words; windows: the tables at X's bytes),
   `leaf_ok_all`, `wleaf_gen` (the step lemmas' premises), `main_steps_ok`, `main_loop_ok`.
   Horner: `Main/Horner.v`: `horner_loop`, `combine_relations` (item (4) below). Transcript: item (3) below.
-- **In progress (uncommitted, in this checkout):** the on-curve checks of setup. Files: `Cert/IR.v`,
-  `Cert/Decompile.v`, `_CoqProject` (+ `theories/Main/SetupChecks.v`), new `theories/Main/SetupChecks.v`.
-  - `Cert/IR.v` (builds, 1 s): two blocks at the end of `blk`: `BEq a b c n` (`curve.eq_check`, compiled as the
-    program writes it: `Comp (is_zero_t (sub_t a b c) n) (Jet Verify)`; `eq_check_verify` relates it to
-    `eq_check_t`) and `BUnder q b` (b on the input's part at q, `at_path q`). `acheck (BEq ..) = None` (a check may
-    fail, so it is no value; `acheck_sound` unchanged in meaning), `acheck (BUnder ..)` reads the path. New:
-    `eq_ok`, `cfacts b A` (the equations the `BEq`s check, as pexpr pairs over A's variables; a `BComp`'s first
-    part is a value if `acheck` reads it, else checks), `fact_ok`, `cfacts_sound` (a run that succeeds satisfies
-    them mod p). `guards_sound`'s destruct got two more `|`.
-  - `Cert/Decompile.v` (builds, ~4 min: `decompile` was already a 175 MB .vo, so do not add patterns to it —
-    each one is copied into every fall-through): `decompile` unchanged; appended `or_depth` and `decompile_ck`
-    (tries `decompile`, else the eq-check pattern `Comp (Comp (sub a b) flag) (Jet Verify)` with n = `or_depth
-    flag`, else recurses through Comp/Pair/Take/Drop, the last two as `BUnder [false]`/`[true]`).
-  - `Main/SetupChecks.v` (NOT yet compiled through: stopped while compiling): `TWIST_B` (+ `twist_b_xi`:
-    TWIST_B·ξ = 3), `on_g1`, `on_g2`, `setup_checks_t` (setup_final's checks: 3 checks, each under `Drop`^7, the
-    normalised points' env), `setup_ck` (`with_tail 8 setup_core setup_checks_t`), `setup_ck_ok`, `ck_ir`
-    (`decompile_ck`), `ck_ir_ok`, `ck_facts`, `ck_facts_eq`, `setup_checks_spec` (`Forall (fact_ok rho)
-    ck_facts`). The previous try failed at `ck_ir_ok` because the eq pattern had `Verify` in the wrong place
-    (fixed since, untested). Probe script (outside the repo, may be cleared): `/private/tmp/claude-501/-Users-ikripaka--claude-spares-spare-Qnj1Ez/cb5736cd-0d97-4196-ad9a-fb9f90bbf235/scratchpad/PF3.v` (`ck_fail` finds the first node `decompile_ck`
-    cannot read; `sel` prints a node by its path).
-  - To finish: `make -f Makefile.rocq theories/Main/SetupChecks.vo` (Decompile.vo is current, so it should be
-    quick); if `ck_ir_ok` fails, run the `ck_fail` probe. Then `setup_on_curve`: from `setup_start` and
-    `setup_ck_ok`, `setup_checks_spec`; unfold `ck_facts` (expect 4 facts: G1 −A, G2 B (2), G1 C), and each gives
-    `on_g1 (rho 1) (rho 2)`, `on_g2 (rho 3, rho 4) (rho 5, rho 6)`, `on_g1 (rho 7) (rho 8)` by `ring` in the
-    `Zp` setoid ring (`repeat setoid_rewrite mod_eqp`, then `transitivity` through the fact). Then Check.v
-    entries (`cfacts_sound`, `setup_on_curve`), a full `just prove` (from scratch: IR changed, ~8 min), commit.
+- **On-curve checks (done):** `Main/SetupChecks.v`: `setup_on_curve` (a run of `main_setup` that succeeds has
+  −A, C on E: y^2 = x^3 + 3 and B on E': y^2 = x^3 + b', b' = `TWIST_B` = 3/ξ, in `sr_in`'s variables 1–8) and
+  `main_on_curve` (the same for `input_of W`, rho i = `fe (W i)`). How: `Cert/IR.v`'s `BEq` (the program's
+  `eq_check`: `Verify` of `is_zero_flag` of `sub`), `BUnder q b`, `cfacts` and `cfacts_sound` (the equations a
+  run that succeeds satisfies mod p); `Cert/Decompile.v`'s `decompile_ck` (eq-check template + Comp/Pair/Take/Drop
+  recursion, on top of `decompile`, which must not grow: 175 MB .vo); `setup_ck` (the 8 lets, then the checks)
+  decompiles to `ck_ir` (`ck_ir_ok` by reflexivity), whose 4 facts give the curve equations by `ring` in
+  `Cert/Zp.v`'s setoid ring (`eqp_via`: through the fact).
 - **Next step:** `final`, and setup's `final` layer (curve checks, END values). Done in setup: `Generated/MainSetup.v`
   (`main_setup`, main's part before the loop, path 2112111, cut out by `simpl2rocq.py --sub`; `main` also uses
   `sig_all_hash`, M7b: once the model has it, check the cut by reflexivity); `setup_start` (the loop starts on
@@ -69,9 +51,10 @@ level below, never from its code.
   `main_start_ok` reaches it from main's input `input_of W` (17 words, `words_ok W`: each below 2^256, an
   assumption on the input's type like `leaves_typed`), rho i = `fe (W i)` (`Prover.seal` writes the points and a_c
   by `to_mont`, and reads r, z by `from_mont`), a_c below 2^254 by `TOP2_correct` (`input_matches`).
-  To do: (a) `setup_core`'s `final` layer: its checks (`n757`, `n918`, ...: −A, B, C on their curves) and the END
-  values (pn, −pd with τ by `select_const`); `decompile` does not read them yet (find which templates are
-  missing, as `BLin` was for layer 5). (b) after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)),
+  To do: (a) `setup_core`'s `final` layer: the curve checks are done (`setup_on_curve`); left are the END values
+  (`en_t` in `setup_final_eq`): `pairing.py: END = [pn, npd, r4, zr, z12, z14, z16]`, pn/pd the products of
+  (A1 ∓ t1)(A2 ± t2)(A3 ∓ t3)(At ∓ z), At = a_c at τ (`select_const`), npd = −pd by `mul_const`; try
+  `decompile_ck` on `en_t` first (a probe like the old `ck_fail`), add templates to `decompile_ck` only. (b) after the loop (in `main`, after `n10848`): the 10 `QCHUNK`s (Q(z)),
   `n10965` (a_i < r), `n10970`/`n10974` (the zero check of S(z) − Q(z)M(z) with `combine_relations`, and the two
   hashes with `sha_256_block`: r from the transcript h of `loop_end`, z from (r, Q)).
   Earlier items, done: (1), (2) every step, and the leaves and constants (`main_loop_ok`); `leaves_typed w` stays
@@ -302,8 +285,8 @@ The boxes below are proven on `main` first, then carried to `export`.
 - [ ] `setup`: normalisation; on-curve checks of −A, B, C; the powers of z; t_n(z); a_c at z and at t_n; τ selected;
   the initial N and D. Done: setup imported (`Generated/MainSetup.v`), `setup_start` (the loop's start from it),
   `lin_const` in the IR (`BLin`), (st, run) by the checker (`setup_sr_spec`), and they are the loop's start
-  (`Main/Start.v`: `setup_linv`, `setup_loop_ok`), from main's input words (`main_start_ok`). Left: the curve
-  checks, and the END values (with τ) for `final`.
+  (`Main/Start.v`: `setup_linv`, `setup_loop_ok`), from main's input words (`main_start_ok`), and the curve
+  checks (`Main/SetupChecks.v`: `setup_on_curve`, `main_on_curve`). Left: the END values (with τ) for `final`.
 - [x] The 88-step loop, by induction over `STEPS` with the invariant; the steps with windows (`win_factors`):
   every step keeps the invariant (`steps_ok`: the 81 shared, the 5 A± with windows, F1, F2); the premises from the
   witness's values and the line constants (`main_loop_ok`); the transcript h (`tstep`). What the loop still takes
@@ -575,3 +558,9 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `Main/SetupChecks.v`. Found: the program's `eq_check` is `Verify` of `is_zero_flag` of `sub` (not
   `zero_check_t`'s nesting); the checks run under `Drop`^7; `decompile`'s nested patterns already make a 175 MB
   .vo (4 min), so new templates go into `decompile_ck`. Stopped on request before `SetupChecks.v` compiled.
+- 2026-12-04: M5 setup, on-curve checks, done. `Main/SetupChecks.v` compiled through: `ck_ir_ok` by reflexivity
+  (the fixed eq-check pattern was right), `ck_facts` = 4 equations (−A; B's real and imaginary parts; C).
+  `setup_on_curve`: each fact gives `on_g1`/`on_g2` by `ring` in the `Zp` setoid ring after `repeat setoid_rewrite
+  mod_eqp` (`f2mul` has `mod p`s), through `eqp_via`; `main_on_curve` lifts it to `input_of W` (`input_matches`,
+  `TOP2_correct`; rho must be given explicitly, higher-order unification fails). Check.v: `cfacts_sound`,
+  `setup_on_curve`, `main_on_curve`. `just prove` 71 s, 71 closed. Next: setup's END values.

@@ -7,7 +7,7 @@
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start.
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -29,6 +29,8 @@ Goal True. Proof. idtac "TOP2_correct (level 0): TOP2 accepts six words exactly 
 Print Assumptions TOP2_correct.
 Goal True. Proof. idtac "acheck_sound (level 1): the block IR's checker is sound, for every input". Abort.
 Print Assumptions acheck_sound.
+Goal True. Proof. idtac "cfacts_sound (level 1): a run of a checked term that succeeds satisfies every equation its eq-checks (BEq) test". Abort.
+Print Assumptions cfacts_sound.
 Goal True. Proof. idtac "EVAL_spec (level 1): EVAL returns a word within EVAL_HI whose field element is a(t), by Horner". Abort.
 Print Assumptions EVAL_spec.
 Goal True. Proof. idtac "guards_sound (level 1): a run that succeeds has passed its top-2-bit checks". Abort.
@@ -98,6 +100,9 @@ Print Assumptions setup_loop_ok.
 Goal True. Proof. idtac "input_matches, main_start_ok (main): main's input from 17 256-bit words (the points and a_c in Montgomery form, as Prover.seal writes them) matches the checker's input, a_c by TOP2; so a run of setup then the loop on them that succeeds ends in loop_end". Abort.
 Print Assumptions input_matches.
 Print Assumptions main_start_ok.
+Goal True. Proof. idtac "setup_on_curve, main_on_curve (main): a run of setup that succeeds has -A, C on E (y^2 = x^3 + 3) and B on E' (y^2 = x^3 + 3/xi)". Abort.
+Print Assumptions setup_on_curve.
+Print Assumptions main_on_curve.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

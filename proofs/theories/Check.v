@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields.
+From Groth16 Require Math.Fields Math.Flat.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -166,6 +166,16 @@ Print Assumptions Math.Fields.h12_mi.
 Print Assumptions Math.Fields.card_F2.
 Print Assumptions Math.Fields.card_F6.
 Print Assumptions Math.Fields.card_F12.
+Goal True. Proof. idtac "Flat (M6a): F_p[w]/(w^12 - 18w^6 + 82) is F_p12: M(w) = 0, evaluation at w is a ring morphism and a bijection, with inverse poly.from_tower, and phi maps F_p2 as the tower does". Abort.
+Print Assumptions Math.Flat.M_root.
+Print Assumptions Math.Flat.to_flatD.
+Print Assumptions Math.Flat.to_flatM.
+Print Assumptions Math.Flat.to_flat1.
+Print Assumptions Math.Flat.to_flatX.
+Print Assumptions Math.Flat.from_towerK.
+Print Assumptions Math.Flat.to_flat_bij.
+Print Assumptions Math.Flat.to_flatK.
+Print Assumptions Math.Flat.to_flat_phi.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

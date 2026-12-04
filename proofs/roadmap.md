@@ -85,8 +85,9 @@ level below, never from its code.
   `check_impl` (about `main_body`), its conclusion named `impl_spec`. `Generated/Verifier.v` (48 s) is now built by
   `just prove`.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
-  box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file). Next:
-  the flat-form box (F_p[w]/(w¹²−18w⁶+82) ≅ the tower: `poly.from_tower`, `to_tower`). The fields box needed
+  box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
+  box done (`Math/Flat.v`). Next: the box of `curve.py`'s F_p2 helpers (`add2`, `mul2`, `sqr2`, `norm2` are F_p2
+  arithmetic). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -401,7 +402,18 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   `card_F2`, `card_F6`, `card_F12`. Trap: a goal holding `Pos.to_nat E` (a unary 2^1500) hangs under `/=`, a
   `//` that tries conversion, or a `!rewrite` that tries one match too many: abstract it (`move: (Pos.to_nat E6)`)
   or make each rewrite explicit.
-- [ ] Flat form: F_p[w]/M with M = w¹²−18w⁶+82 is isomorphic to the tower (`poly.from_tower`, `to_tower`, `phi`).
+- [x] Flat form: F_p[w]/M with M = w¹²−18w⁶+82 is isomorphic to the tower (`poly.from_tower`, `to_tower`, `phi`).
+  Done: `Math/Flat.v`. `M_root`: M(w) = 0 in F_p12, as w⁶ = v³ = ξ = 9 + u, so M(w) = (w⁶ − 9)² + 1 = u² + 1
+  (`w12_sq`, `w12_6`, `U_sq`, `quad_id`). `to_flat` (r ↦ r(w), F_p embedded by `E` = the three `qpolyC`s; MathComp's
+  `horner_morph`) is a ring morphism on {poly %/ M} (`to_flatD`, `to_flatM`, `to_flat1`, `to_flatX`; through `mod M`
+  by `rdivp_eq` and `M_root`). `from_tower` = `poly.from_tower` (`phi_p` = `poly.phi`: a0 + a1 u ↦ (a0 − 9 a1) +
+  a1 w⁶; u^a v^b w^c ↦ (w⁶ − 9)^a w^(2b+c)); `from_towerK`: to_flat ∘ from_tower = id, from each level's expansion
+  x = Σ x_i qX^i (`qpoly_expand`, by `in_qpoly_comp_horner`); then both have p¹² elements, so `to_flat_bij`,
+  `to_flatK` (`poly.to_tower` is to_flat in coordinates); `to_flat_phi`: phi agrees with the tower's F_p2.
+  Traps: after an `rmorph*` rewrite the function is the canonical-structure coercion, so lemmas stated on plain
+  `horner_morph` no longer match (restate them at `{rmorphism _ -> _}`: `hmC`, `hmX`); a term rewritten through
+  `qpolyC h6` carries `{poly %/ h2}`'s ring instance, not F2's (restate at that type); `-[6%N]/(2*3)%N` also
+  rewrites the 6 inside a unary 9 (use `have ... by rewrite -exprM`); `(_ - _ < 13)%N` reads `-` as nat.
 - [ ] The F_p2 helpers of `curve.py` (`add2`, `mul2`, `sqr2`, `norm2`) are F_p2 arithmetic.
 - [ ] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
   into E(F_p12) and keeps the group law. The on-curve checks mean "on E" and "on E′".
@@ -701,3 +713,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   monic irreducible moduli (`h2_mi`, `h6_mi`, `h12_mi`), the two non-residue facts by powers computed on
   `Relations`' Z-pair model and carried over by `psi2`. Check.v: 10 entries (qualified, `Require` without `Import`,
   so its short names shadow nothing). `just prove`: 2 min 51 s, 117 closed. Next: M6a's flat-form box.
+- 2026-12-04: M6a's flat-form box done: `Math/Flat.v`: M(w) = 0 in F_p12, evaluation at w is a ring morphism
+  {poly %/ M} → F_p12 and a bijection (p¹² elements each) with inverse `poly.from_tower`, and `poly.phi` agrees
+  with the tower's F_p2. Check.v: 9 entries. `just prove`: 2 min 21 s, 126 closed. Next: M6a's box of `curve.py`'s
+  F_p2 helpers.

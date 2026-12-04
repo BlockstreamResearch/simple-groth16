@@ -18,6 +18,7 @@ theories/Pairing/Bounds.v
 theories/Pairing/Relations.v
 theories/Cert/Decompile.v
 theories/Cert/Guards.v
+theories/Cert/Lift.v
 theories/Functions/Eval.v
 theories/Functions/StepD.v
 theories/Functions/QChunk.v
@@ -50,12 +51,13 @@ theories/Main/WinSteps.v
 theories/Main/WinLoop.v
 theories/Main/Values.v
 theories/Main/Start.v
+theories/Generated/Verifier.v
+theories/Main/Export.v
 theories/Generated/Samples.v
 theories/Tests/BlocksExport.v
 theories/Tests/Sha256Tests.v
 theories/Generated/RelTest.v
 theories/Tests/RelationsTest.v
 theories/Check.v
-theories/Generated/Verifier.v
 theories/Generated/Witness.v
 theories/Run/RunVerifier.v

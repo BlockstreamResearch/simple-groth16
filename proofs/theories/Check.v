@@ -6,8 +6,8 @@
     level-0 assumptions, see [README.md]). *)
 
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
-From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR
-  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl.
+From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
+  Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -131,6 +131,14 @@ Print Assumptions n10965_eq.
 Print Assumptions main_range.
 Goal True. Proof. idtac "main_impl (main, the binding B as a parameter until M7b): a run of comp w_in (comp (pair M B) unit) that succeeds has -A, C on E and B on E', the public input below r, the committed words below 2^254 (a_c, the loop's committed leaves, Q), combine_rels at z = Q'(z^2) z M(z) in F_p, r = SHA(transcript), z = SHA(r, Q)". Abort.
 Print Assumptions main_impl.
+Goal True. Proof. idtac "lift_ok, wfree_eval: a term read through (v, H), its witness nodes as projections of H, computes what it did on v; a term with no witness nodes does not depend on the env". Abort.
+Print Assumptions lift_ok.
+Print Assumptions wfree_eval.
+Goal True. Proof. idtac "export_lift, export_main (export): the export is main's check with its 89 witness nodes read from the hints, so on (m, H) it computes main's check on m with the witness henv H (any env)". Abort.
+Print Assumptions export_lift.
+Print Assumptions export_main.
+Goal True. Proof. idtac "export_impl (export): a run of the export on main's words and hints (L, Q) that succeeds has what main_impl states (impl_spec), with the witness henv (L, Q)". Abort.
+Print Assumptions export_impl.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

@@ -9,7 +9,7 @@ level below, never from its code.
 - **Where:** this folder, on branch `rocq-proofs` of simple-groth16 (based on `origin/main` = `3a91959`). Run
   `just --list` here for the recipes.
 - **Target order:** `main` first, then `export` (see **Target**). M4's functions serve both: their text is the same.
-- **Stopped at:** M5 on `main`, setup, final, the range check and `main_impl` (binding as a parameter, `Main/Impl.v`) done (`main_final_identity`, `main_final_hashes`, `Main/FinalMain.v`; `main_range`, `Main/Range.v`); before them, setup: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
+- **Stopped at:** M5 done for `export` (`export_impl`, `Main/Export.v`, from main's by `Cert/Lift.v`) and for `main` modulo its binding (M7b); `main`'s setup, final, the range check and `main_impl` (binding as a parameter, `Main/Impl.v`) done (`main_final_identity`, `main_final_hashes`, `Main/FinalMain.v`; `main_range`, `Main/Range.v`); before them, setup: its END values (`main_end`, `Main/SetupEnd.v`) and on-curve checks (`main_on_curve`, `Main/SetupChecks.v`); before that, setup then the loop from main's input words (`main_start_ok`, `Main/Start.v`). The loop as a whole: `main_loop_ok` (`Main/Values.v`): a run of the loop that
   succeeds ends in `Relations`' state at z, for the witness's values (`values_of`) and the program's line constants
   (`LINES`), given `leaves_typed w` (each leaf has its declared type), `0 <= X < 2^256` and `m1_ok` (from commit
   `fd4b25b` on).
@@ -69,8 +69,22 @@ level below, never from its code.
   `leaves_typed w`, wq's value is `q_value Qw` with 80 words below 2^256.
 - **Committed words below 2^254 (done, option (a)):** `main_impl` states a_c, every committed leaf
   (`leaf_low w n`, `Main/LoopInv.v`) and Q's words below 2^254.
-- **Next step:** (b) `export_impl` (the export: the same body, inputs as the
-  argument; `Generated/Verifier.v`), or (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
+- **export_impl (done, option (b) chosen 2026-12-04):** `Main/Export.v`. The export is main's check
+  (`main_body` = `Comp (Pair (Comp main_setup main_final) n10965) Unit`, on main's input m) with three changes,
+  found by a structural diff that expands definitions (same names can differ through their dependencies: the
+  export's `n10965` is `lt_const_t [false; false]`, main's `[false]`): (1) every read p of m becomes `Take p` (the
+  export's input is (m, hints)), (2) the 88 leaves `wl_i` and `wq` become projections `Drop q` of the hints,
+  (3) the loop starts one `Take` deeper (its input is (a, hints)); the bodies are the same terms. Solution:
+  `Cert/Lift.v`: the checker `lift tb t t'` (rules: t' = `Take t`; `Comp`/`Pair` congruence, the second part of a
+  `Comp` equal, or `Comp (Pair s' (Drop Iden)) u'` (the hints passed along); `Witness n` vs `Drop q` with (n, q)
+  in `tb`), `lift_ok` (sound on an env whose witness n is q of H; by `fix`: the hints rule recurses on a
+  sub-subterm), `wfree`/`wfree_eval`, `collect` (the table from the two terms). `Main/Export.v`: `TB` (89
+  entries, by `vm_compute`), `export_lift`, `export_wfree` (0.3 s), `henv H` (main's witness that H stands for),
+  `export_main`: eval w export (m, H) = eval (henv H) main_body m, any w; `export_impl`: `impl_spec` of main's
+  words with the witness `henv (L, q_value Qw)`. `Main/Impl.v`: `main_impl`'s body factored out as
+  `check_impl` (about `main_body`), its conclusion named `impl_spec`. `Generated/Verifier.v` (48 s) is now built by
+  `just prove`.
+- **Next step:** (c) M7b (the model gains `sig_all_hash`, then main = `main_with` its
   binding by reflexivity, and the binding box). Earlier plan for `main_impl` (main's
   whole run: `main = comp w_in (comp (pair (comp @O (comp X unit)) (comp (pair n10970 @OO) n10974)) unit)`, X =
   `pair (comp main_setup main_final) n10965` at path 21121); the binding (`n10970`/`n10974`, `sig_all_hash`) waits
@@ -334,7 +348,7 @@ The boxes below are proven on `main` first, then carried to `export`.
   after the loop, z = SHA(r, Q) as context operations).
 - [x] The range checks a_i < r. Done: `Generated/MainRange.v` (main's `n10965`), `Main/Range.v`: `n10965_eq`
   (= `lt_const_t [false] FR`, by computation), `main_range` (a run that succeeds has W 0 < r, by `lt_const_spec`).
-- [ ] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
+- [x] `main_impl`, then `export_impl`: acceptance ⇒ the points are on their curves, a_i < r, the committed words
   are below 2^254, Horner_ρ(relations over the numbers at z) = Q(z)·M(z) in F_p, ρ = SHA256(transcript), and
   z = SHA256(ρ, Q).
   Done for `main`, the binding as a parameter: `Main/Impl.v`: `main_with B` = comp w_in (comp (pair `main_check`
@@ -343,7 +357,9 @@ The boxes below are proven on `main` first, then carried to `export`.
   W 0 < r, combine_rels at z = Q'(z^2) z M(z), r = SHA(transcript), z = SHA(r, Q), given `words_ok W` (w_in =
   (input_of W, e)), `leaves_typed w`, wq = `q_value Qw`; and the committed words below 2^254: a_c (setup's
   `TOP2`), every committed leaf (`leaf_low`: `step_ok` and `loop_inv` now carry it, from the step lemmas'
-  `step_leaf F_HI`), Q's 80 words (`id_tight_ok`, `inst_bound`). Left: `export_impl`; the binding (M7b).
+  `step_leaf F_HI`), Q's 80 words (`id_tight_ok`, `inst_bound`). Done for `export` (no binding: the
+  contract's wrapper checks it): `Main/Export.v`: `export_impl` (`impl_spec` with the witness `henv (L, Q)`, by
+  `export_main` and `check_impl`). Left for `main`: main = `main_with` its binding (M7b).
 
 ### M6a: Field and curve algebra (L2)
 
@@ -637,3 +653,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
 - 2026-12-04: Option (a) done: `main_impl` also states the committed words below 2^254: a_c, every committed leaf
   (`leaf_low`; `step_ok`, `loop_inv`, `main_loop_ok`, `loop_end` extended), Q's 80 words (`id_tight_ok`,
   `inst_bound`, `main_final_identity`). `just prove`: 1 min 38 s, 91 closed. Next: (b) `export_impl` or (c) M7b.
+- 2026-12-04: Option (b) chosen and done: `export_impl` (`Main/Export.v`). The export is main's check with its 89
+  witness nodes read from the hints; `Cert/Lift.v`'s checker `lift` proves it by computation (`export_main`, any
+  env), so `export_impl` follows from `check_impl` (`main_impl`'s body, factored out). M5's `main_impl`/
+  `export_impl` box ticked (main's binding: M7b). `just prove`: 1 min 51 s, 96 closed. Next: (c) M7b.

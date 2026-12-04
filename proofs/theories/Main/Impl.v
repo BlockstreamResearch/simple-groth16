@@ -19,13 +19,12 @@ From Groth16 Require Import Functions.Words Main.Loop Main.LoopInv Main.Values M
 Import ListNotations. Open Scope Z_scope.
 
 Definition w_in : term := Witness "w_in".
-Definition main_check : term := Comp (Take Iden) (Comp (Pair (Comp main_setup main_final) n10965) Unit).
+Definition main_body : term := Comp (Pair (Comp main_setup main_final) n10965) Unit.
+Definition main_check : term := Comp (Take Iden) main_body.
 Definition main_with (B : term) : term := Comp w_in (Comp (Pair main_check B) Unit).
 
-Theorem main_impl W e Qw w B u :
-  words_ok W -> leaves_typed w -> w "w_in"%string = Some (VPair (input_of W) e) ->
-  (forall j, 0 <= Qw j < 2 ^ 256) -> eval w wq VUnit = Some (q_value Qw) ->
-  eval w (main_with B) VUnit = Some u ->
+(** What a run of main's check on its words that succeeds has. *)
+Definition impl_spec (W : nat -> Z) (w : env) (Qw : nat -> Z) : Prop :=
   (on_g1 (fe (W 1%nat)) (fe (W 2%nat)) /\ on_g2 (fe (W 3%nat), fe (W 4%nat)) (fe (W 5%nat), fe (W 6%nat)) /\
    on_g1 (fe (W 7%nat)) (fe (W 8%nat))) /\
   W 0%nat < FR /\
@@ -40,11 +39,15 @@ Theorem main_impl W e Qw w B u :
      sha_finalize h = Some (encode 8 (W 15%nat))) /\
   (exists Q, eval w wq VUnit = Some Q /\
      match z_ctx (encode 8 (W 15%nat)) Q with Some c => sha_finalize c | None => None end = Some (encode 8 (W 16%nat))).
+
+Theorem check_impl W Qw w u :
+  words_ok W -> leaves_typed w -> (forall j, 0 <= Qw j < 2 ^ 256) -> eval w wq VUnit = Some (q_value Qw) ->
+  eval w main_body (input_of W) = Some u -> impl_spec W w Qw.
 Proof.
-  intros HW Ht Hw HQ Hq Hu. unfold main_with, main_check, w_in in Hu. cbn [eval] in Hu. rewrite Hw in Hu.
-  destruct (eval w main_setup (input_of W)) as [a|] eqn:Ea; [|try destruct (eval w B _); discriminate Hu].
-  destruct (eval w main_final a) as [u1|] eqn:Ef; [|try destruct (eval w B _); discriminate Hu].
-  destruct (eval w n10965 (input_of W)) as [u2|] eqn:Er; [|try destruct (eval w B _); discriminate Hu].
+  intros HW Ht HQ Hq Hu. unfold main_body in Hu. cbn [eval] in Hu.
+  destruct (eval w main_setup (input_of W)) as [a|] eqn:Ea; [|discriminate Hu].
+  destruct (eval w main_final a) as [u1|] eqn:Ef; [|discriminate Hu].
+  destruct (eval w n10965 (input_of W)) as [u2|] eqn:Er; [|discriminate Hu].
   split; [exact (main_on_curve W w a HW Ea)|].
   split; [exact (main_range W w u2 HW Er)|].
   split.
@@ -54,4 +57,15 @@ Proof.
   destruct (main_final_identity W w a u1 Qw HW Ht HQ Hq Ea Ef) as [HQl HId].
   destruct (main_final_hashes W w a u1 HW Ht Ea Ef) as [Hlow Hh].
   split; [exact Hlow|]. split; [exact HQl|]. split; [exact HId|]. exact Hh.
+Qed.
+
+Theorem main_impl W e Qw w B u :
+  words_ok W -> leaves_typed w -> w "w_in"%string = Some (VPair (input_of W) e) ->
+  (forall j, 0 <= Qw j < 2 ^ 256) -> eval w wq VUnit = Some (q_value Qw) ->
+  eval w (main_with B) VUnit = Some u -> impl_spec W w Qw.
+Proof.
+  intros HW Ht Hw HQ Hq Hu. unfold main_with, main_check, w_in in Hu. cbn [eval] in Hu. rewrite Hw in Hu.
+  cbn [eval] in Hu.
+  destruct (eval w main_body (input_of W)) as [u1|] eqn:Eb; [|try destruct (eval w B _); discriminate Hu].
+  exact (check_impl W Qw w u1 HW Ht HQ Hq Eb).
 Qed.

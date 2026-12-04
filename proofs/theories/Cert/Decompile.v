@@ -100,7 +100,8 @@ Fixpoint decompile (t : term) : option blk :=
 (** ** Checks ([cfacts])
 
     [decompile_ck]: as [decompile], with [curve.eq_check] ([BEq]: [Verify] of [is_zero_t] of [sub] a b, n the
-    depth of [zero_flag_body n]'s [or1_t]s) and a check under a projection ([BUnder]); kept apart from [decompile],
+    depth of [zero_flag_body n]'s [or1_t]s), [curve.zero_check] ([BZero]: [zero_check_t] of d) and a check under a
+    projection ([BUnder]); kept apart from [decompile],
     whose nested patterns Rocq compiles into a large term. *)
 Fixpoint or_depth (t : term) : nat :=
   match t with Comp (Pair l _) (Jet Or1) => S (or_depth l) | _ => O end.
@@ -115,6 +116,7 @@ Fixpoint decompile_ck (t : term) : option blk :=
           | Comp (Comp (Pair a (Comp (Pair (Comp b (Jet FeNegate)) (Comp Unit (Const _ c))) (Jet FeAdd))) (Jet FeAdd)) body,
             Jet Verify =>
               bind (decompile a) (fun a' => option_map (fun b' => BEq a' b' c (or_depth body)) (decompile b))
+          | _, Comp body (Jet Verify) => option_map (fun d => BZero d (or_depth body)) (decompile x)
           | _, _ => bind (decompile_ck x) (fun x' => option_map (BComp x') (decompile_ck y))
           end
       | Pair x y => bind (decompile_ck x) (fun x' => option_map (BPair x') (decompile_ck y))

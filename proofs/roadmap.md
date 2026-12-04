@@ -87,7 +87,13 @@ level below, never from its code.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`). Next: the fields box (F_p2, F_p6, F_p12 are fields), which needs
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
-  in the switch yet, a download the user approves. First box:
+  in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
+  switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
+  with p as `Z.to_nat p` (never computed: nat is unary), its primality bridged from `p_prime` (Stdlib's `prime`
+  on Z ⇔ MathComp's `prime` on nat); u²+1 irreducible as −1 is not a square (x² = −1 ⇒ x^(p−1) = (−1)^((p−1)/2)
+  = −1, p ≡ 3 mod 4, against Fermat); x³ − ξ and x² − v irreducible (degree ≤ 3, no root) as ξ is not a cube
+  and v not a square, by the power ξ^((p²−1)/3) ≠ 1 (v^((p⁶−1)/2) ≠ 1) computed on Z pairs and carried to
+  the field by a morphism; the tower by `field/qfpoly.v`'s `{poly %/ p with mi}` (monic irreducible). First box:
   `Math/BN254.v`: p, r, t from x, `ATE_NAF` = NAF(6x+2), `STEPS` has 65 doublings and 23 additions (by
   computation); `Math/Prime.v`: Fermat's little theorem (the permutation argument), Pocklington's criterion
   (F | N−1, F² > N, a^(N−1) ≡ 1, gcd(a^((N−1)/q) − 1, N) = 1 for the primes q of F), and a checker of list-shaped
@@ -677,3 +683,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `Z`: `Math/BN254.v` (p, r, t from x; ATE_NAF a NAF of 6x+2; 65 D, 8 A+, 13 A−, F1, F2), `Math/Prime.v` (Fermat,
   Pocklington, the certificate checker), `Math/Primes.v` (69 certificates from `tools/prime_cert.py`: p, r prime),
   `FR_eq`. `just prove`: 1 min 52 s, 107 closed. Next: M6a's fields box, after MathComp is installed.
+- 2026-12-04: MathComp installed (user approved): `opam install coq-mathcomp-ssreflect coq-mathcomp-algebra
+  coq-mathcomp-field` → 2.6.0 (for the switch's pinned Rocq 9.1.0) with Hierarchy Builder 1.10.4, rocq-elpi 3.5.1;
+  7 min 35 s, nothing removed or upgraded. A file importing `all_field` and `Math.Primes` builds; `qfpoly` (the
+  field F[x]/(h), h monic irreducible) is there. Next: M6a's fields box (plan in **Resume here**, M6a).

@@ -19,6 +19,7 @@ theories/Pairing/Relations.v
 theories/Math/BN254.v
 theories/Math/Prime.v
 theories/Math/Primes.v
+theories/Math/Fields.v
 theories/Cert/Decompile.v
 theories/Cert/Guards.v
 theories/Cert/Lift.v

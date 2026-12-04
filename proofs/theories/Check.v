@@ -8,6 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
+From Groth16 Require Math.Fields.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -154,6 +155,17 @@ Print Assumptions check_cert_ok.
 Goal True. Proof. idtac "p_prime, r_prime (M6a): p and r are prime (69 Pocklington certificates)". Abort.
 Print Assumptions p_prime.
 Print Assumptions r_prime.
+Goal True. Proof. idtac "Fields (M6a): BN254's tower in MathComp: F_p2 = F_p[u]/(u^2+1), F_p6 = F_p2[v]/(v^3-xi), F_p12 = F_p6[w]/(w^2-v), each modulus monic irreducible (-1 not a square, xi = 9+u not a cube, v not a square), and their sizes". Abort.
+Print Assumptions Math.Fields.pn_prime.
+Print Assumptions Math.Fields.neg1_not_square.
+Print Assumptions Math.Fields.h2_mi.
+Print Assumptions Math.Fields.xi2_not_cube.
+Print Assumptions Math.Fields.h6_mi.
+Print Assumptions Math.Fields.v6_not_square.
+Print Assumptions Math.Fields.h12_mi.
+Print Assumptions Math.Fields.card_F2.
+Print Assumptions Math.Fields.card_F6.
+Print Assumptions Math.Fields.card_F12.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

@@ -85,7 +85,8 @@ level below, never from its code.
   `check_impl` (about `main_body`), its conclusion named `impl_spec`. `Generated/Verifier.v` (48 s) is now built by
   `just prove`.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
-  box done (BN254's integers, on Stdlib's `Z`). Next: the fields box (F_p2, F_p6, F_p12 are fields), which needs
+  box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file). Next:
+  the flat-form box (F_p[w]/(w¹²−18w⁶+82) ≅ the tower: `poly.from_tower`, `to_tower`). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -389,8 +390,17 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   divisor d has F | d−1), `check_cert_ok` (list-shaped certificates, `Zpow_mod`, `Z.gcd`); `Math/Primes.v`
   (generated once by `tools/prime_cert.py`, not by `just prove`: 69 entries, N−1 fully factored down to 2;
   36 s): `p_prime`, `r_prime`.
-- [ ] Fields: F_p2 = F_p[u]/(u²+1) (p ≡ 3 mod 4), F_p6 = F_p2[v]/(v³−ξ) with ξ = 9+u not a cube, and
-  F_p12 = F_p6[w]/(w²−v) with v not a square are fields.
+- [x] Fields: F_p2 = F_p[u]/(u²+1) (p ≡ 3 mod 4), F_p6 = F_p2[v]/(v³−ξ) with ξ = 9+u not a cube, and
+  F_p12 = F_p6[w]/(w²−v) with v not a square are fields. Done in MathComp: `Math/Fields.v`. F_p = `'F_pn`, pn
+  = `Z.to_nat p` sealed in a module (`PNI`: nat is unary, so nothing may unfold or simplify it), prime by
+  `pn_prime` (from `p_prime`); `neg1_not_square` (Fermat, p = 4j+3), `h2_mi`; `psi2` maps `Relations`' Z pairs
+  (`f2mul`, `f2powp`) into F_p2 (`psi2_mul`, `psi2_pow`, injective on reduced pairs: `psi2_inj`);
+  `xi2_not_cube`: c³ = ξ ⇒ ξ^((p²−1)/3) = c^(#F_p2 − 1) = 1 (or 0), against the pair `R3` that
+  `f2powp XI E3` computes (vm_compute, 4 s); `h6_mi`; `v6_not_square`: c² = v ⇒ 1 = v^(3·E6) = ξ^E6 (v³ = ξ in
+  F_p6, E6 = (p⁶−1)/6), against `R6` (11 s); `h12_mi`; all three by `cubic_irreducible` (size ≤ 4, no root);
+  `card_F2`, `card_F6`, `card_F12`. Trap: a goal holding `Pos.to_nat E` (a unary 2^1500) hangs under `/=`, a
+  `//` that tries conversion, or a `!rewrite` that tries one match too many: abstract it (`move: (Pos.to_nat E6)`)
+  or make each rewrite explicit.
 - [ ] Flat form: F_p[w]/M with M = w¹²−18w⁶+82 is isomorphic to the tower (`poly.from_tower`, `to_tower`, `phi`).
 - [ ] The F_p2 helpers of `curve.py` (`add2`, `mul2`, `sqr2`, `norm2`) are F_p2 arithmetic.
 - [ ] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
@@ -687,3 +697,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   coq-mathcomp-field` → 2.6.0 (for the switch's pinned Rocq 9.1.0) with Hierarchy Builder 1.10.4, rocq-elpi 3.5.1;
   7 min 35 s, nothing removed or upgraded. A file importing `all_field` and `Math.Primes` builds; `qfpoly` (the
   field F[x]/(h), h monic irreducible) is there. Next: M6a's fields box (plan in **Resume here**, M6a).
+- 2026-12-04: M6a's fields box done: `Math/Fields.v` (MathComp 2.6.0): F_p2, F_p6, F_p12 as `qfpoly` fields over
+  monic irreducible moduli (`h2_mi`, `h6_mi`, `h12_mi`), the two non-residue facts by powers computed on
+  `Relations`' Z-pair model and carried over by `psi2`. Check.v: 10 entries (qualified, `Require` without `Import`,
+  so its short names shadow nothing). `just prove`: 2 min 51 s, 117 closed. Next: M6a's flat-form box.

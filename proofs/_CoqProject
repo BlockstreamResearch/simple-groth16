@@ -38,6 +38,7 @@ theories/Main/Setup.v
 theories/Main/SetupChecks.v
 theories/Main/SetupEnd.v
 theories/Main/Final.v
+theories/Main/FinalMain.v
 theories/Main/Windows.v
 theories/Main/WindowsF.v
 theories/Main/WinStep.v

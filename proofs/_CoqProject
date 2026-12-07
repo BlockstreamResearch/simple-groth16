@@ -47,6 +47,7 @@ theories/Main/SetupChecks.v
 theories/Math/Curves.v
 theories/Main/SetupEnd.v
 theories/Main/Final.v
+theories/Math/Constants.v
 theories/Main/FinalMain.v
 theories/Main/Range.v
 theories/Main/Impl.v

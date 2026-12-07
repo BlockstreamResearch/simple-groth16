@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -201,6 +201,15 @@ Print Assumptions Math.Curves.w6_xi.
 Print Assumptions Math.Curves.untwist_on.
 Print Assumptions Math.Curves.untwist_add.
 Print Assumptions Math.Curves.untwist_dbl.
+Goal True. Proof. idtac "Constants (M6a): THREE_HALVES is 3/2 in F_p, KAPPA is 1/(3 xi) in F_p2, OMEGA = xi^((p^2-1)/3) is a nontrivial cube root of 1 in F_p". Abort.
+Print Assumptions Math.Constants.half3_val.
+Print Assumptions Math.Constants.half3_F.
+Print Assumptions Math.Constants.kappa_mul.
+Print Assumptions Math.Constants.kappa_F.
+Print Assumptions Math.Constants.R3_omega.
+Print Assumptions Math.Constants.omega_frob.
+Print Assumptions Math.Constants.omega_cube.
+Print Assumptions Math.Constants.omega_neq1.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

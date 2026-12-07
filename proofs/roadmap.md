@@ -86,8 +86,11 @@ level below, never from its code.
   `just prove`.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
-  box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`). Next: the
-  group-law box (the affine formulas `aff_add`/`aff_dbl` of `Math/Curves.v` form an abelian group). The fields box needed
+  box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`); constants box
+  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box). **Stopped at (2026-12-07):** waiting for the
+  user's approval before the next box. Open choice for the group-law box: fiat-crypto's `Curves/Weierstrass` (a
+  download, needs approval) or our own proof (no MathComp `ring`/`nsatz` here: long). The lines and Frobenius boxes
+  do not need it: next is the lines box, then Frobenius (with `FROB_W`: w^(p^n) ≡ t_n mod M). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -440,7 +443,12 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   c4 = λ·xT − yT.
 - [ ] Frobenius: ψ on E′ (`FROB1`–`FROB3`) is an endomorphism, and ψ² scales x by a cube root of unity and negates y.
   π^n on F_p12 is a ↦ a(t_n): w^p ≡ t_1, w^(p²) ≡ t_2, w^(p⁶) ≡ −w (mod M).
-- [ ] Constants: `THREE_HALVES`, `KAPPA` = 1/(3ξ), `FROB_W`, and the cube root in `DERIVED`.
+- [x] Constants: `THREE_HALVES`, `KAPPA` = 1/(3ξ), and the cube root in `DERIVED` (`FROB_W`: the Frobenius box).
+  Done: `Math/Constants.v`: `half3_F` (`Cert/Zp.v`'s `half3` = 3/2 in F_p), `kappa_F` (ψ₂(KAPPA) = (3ξ)⁻¹, from
+  `kappa_mul` by `vm_compute`), `R3_omega`/`omega_frob` (`Main/Final.v`'s `OMEGA` = ξ^((p²−1)/3) = `R3`),
+  `omega_cube`, `omega_neq1`. Traps: rewriting `psi2_mul` also rewrites `psi2 (1,0)` (it unifies with the `f2mul`
+  term by computation): rewrite forwards in a hypothesis whose other side is already `1`; `apply/eqP` on
+  `phi OMEGA != 1` computes the boolean (hangs): `apply: (contraTneq _ isT)`.
 - [ ] Group orders, from Hasse's bound only: with generators checked by computation (factor certificates of r·h′,
   `COFACTOR_PRIMES`), #E(F_p) = r, and E′(F_p2) is cyclic of order r·h′. ψ's eigenvalues (`PSI_EIGEN`) hold as
   ψ(G) = [μ]G.
@@ -741,3 +749,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   untwist maps E′(F_p2) into E(F_p12) and commutes with the affine addition and doubling formulas. Check.v: 12
   entries. `just prove`: 2 min 07 s, 149 closed. (A transient outage of the command checker stopped the turn once
   mid-box; the draft was kept in the scratchpad and finished on retry.) Next: M6a's group-law box.
+- 2026-12-07: M6a's constants box done: `Math/Constants.v` (3/2, κ = 1/(3ξ), ω = ξ^((p²−1)/3) a nontrivial cube
+  root of 1 in F_p; `FROB_W` moved to the Frobenius box). Check.v: 8 entries. `just prove`: 2 min 07 s, 157 closed.
+  Group-law box deferred (fiat-crypto download or own proof: the user's call). Stopped for approval (the user
+  asked for it) before the next box: the lines box.

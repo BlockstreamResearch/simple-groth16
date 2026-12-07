@@ -8,7 +8,8 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines Math.Frobenius Math.GroupLaw.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines Math.Frobenius Math.GroupLaw
+  Math.PointGroup Math.GroupOrders.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -258,6 +259,20 @@ Print Assumptions Math.GroupLaw.idA6.
 Print Assumptions Math.GroupLaw.idA7.
 Print Assumptions Math.GroupLaw.idA8.
 Print Assumptions Math.GroupLaw.addA.
+Goal True. Proof. idtac "Group orders (M6a), from Hasse's bound (labelled axiom, trusted base item 2): #E(F_p) = r; #E'(F_p2) = r (2p - r), cyclic with a generator checked by computation; psi(Q) = [mu] Q on the l-torsion for each (l, mu) of PSI_EIGEN". Abort.
+Print Assumptions Math.PointGroup.order_eq.
+Print Assumptions Math.PointGroup.order_dvd_card.
+Print Assumptions Math.PointGroup.gen_all.
+Print Assumptions Math.PointGroup.prime_torsion.
+Print Assumptions Math.PointGroup.bmul_mulp.
+Print Assumptions Math.CofactorPrimes.cofactor_primes.
+Print Assumptions Math.GroupCerts.mo_tbm.
+Print Assumptions Math.GroupCerts.G1_cert.
+Print Assumptions Math.GroupOrders.psio_add.
+Print Assumptions Math.GroupOrders.card_E.
+Print Assumptions Math.GroupOrders.card_E'.
+Print Assumptions Math.GroupOrders.cyclic_E'.
+Print Assumptions Math.GroupOrders.psi_eigen.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

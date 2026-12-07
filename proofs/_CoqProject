@@ -51,6 +51,12 @@ theories/Main/SetupEnd.v
 theories/Main/Final.v
 theories/Math/Constants.v
 theories/Math/Frobenius.v
+theories/Math/PointGroup.v
+theories/Math/Hasse.v
+theories/Math/CofactorPrimes.v
+theories/Math/GroupData.v
+theories/Math/GroupCerts.v
+theories/Math/GroupOrders.v
 theories/Main/FinalMain.v
 theories/Main/Range.v
 theories/Main/Impl.v

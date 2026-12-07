@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -176,6 +176,18 @@ Print Assumptions Math.Flat.from_towerK.
 Print Assumptions Math.Flat.to_flat_bij.
 Print Assumptions Math.Flat.to_flatK.
 Print Assumptions Math.Flat.to_flat_phi.
+Goal True. Proof. idtac "Fp2 (M6a): curve.py's add2, mul2, sqr2, norm2 on field values (fp.py's blocks per component; normalize keeps the value) are F_p2's +, *, squaring and identity". Abort.
+Print Assumptions Math.Fp2.normalize_spec.
+Print Assumptions Math.Fp2.mul2_leaves0.
+Print Assumptions Math.Fp2.mul2_leaves1.
+Print Assumptions Math.Fp2.sqr2_leaves0.
+Print Assumptions Math.Fp2.sqr2_leaves1.
+Print Assumptions Math.Fp2.mul2_f2mul.
+Print Assumptions Math.Fp2.sqr2_f2mul.
+Print Assumptions Math.Fp2.psi2_add2.
+Print Assumptions Math.Fp2.psi2_mul2.
+Print Assumptions Math.Fp2.psi2_sqr2.
+Print Assumptions Math.Fp2.psi2_norm2.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

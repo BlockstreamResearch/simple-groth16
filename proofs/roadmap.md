@@ -86,8 +86,8 @@ level below, never from its code.
   `just prove`.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
-  box done (`Math/Flat.v`). Next: the box of `curve.py`'s F_p2 helpers (`add2`, `mul2`, `sqr2`, `norm2` are F_p2
-  arithmetic). The fields box needed
+  box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`). Next: the curves box (E: y² = x³+3, the twist
+  E′: y² = x³+3/ξ, the untwist into E(F_p12)). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -414,7 +414,13 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   `horner_morph` no longer match (restate them at `{rmorphism _ -> _}`: `hmC`, `hmX`); a term rewritten through
   `qpolyC h6` carries `{poly %/ h2}`'s ring instance, not F2's (restate at that type); `-[6%N]/(2*3)%N` also
   rewrites the 6 inside a unary 9 (use `have ... by rewrite -exprM`); `(_ - _ < 13)%N` reads `-` as nat.
-- [ ] The F_p2 helpers of `curve.py` (`add2`, `mul2`, `sqr2`, `norm2`) are F_p2 arithmetic.
+- [x] The F_p2 helpers of `curve.py` (`add2`, `mul2`, `sqr2`, `norm2`) are F_p2 arithmetic. Done: `Math/Fp2.v`.
+  `add2` .. `norm2` there are the helpers' field elements as functions of the operands', as `fp.py`'s block specs
+  give them per component (`add_spec`; `reduce_dot_spec` with `neg_spec`/`double`: `mul2_leaves0`/`1`,
+  `sqr2_leaves0`/`1`; `normalize_spec`: `Fp.normalize` = `mul_const` by `to_mont 1` = p_s mod p keeps the field
+  element, `fe_one`). `mul2_f2mul`, `sqr2_f2mul`: they are `Relations`' `f2mul`; `psi2_add2`, `psi2_mul2`,
+  `psi2_sqr2`, `psi2_norm2`: in MathComp's F_p2 they are +, *, squaring, the identity. The helpers' words and
+  bounds on generated code stay with M5's IR checker (`acheck`), which already composes the same block specs.
 - [ ] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
   into E(F_p12) and keeps the group law. The on-curve checks mean "on E" and "on E′".
 - [ ] Group law: the affine doubling and addition formulas form an abelian group (fiat-crypto's
@@ -717,3 +723,6 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   {poly %/ M} → F_p12 and a bijection (p¹² elements each) with inverse `poly.from_tower`, and `poly.phi` agrees
   with the tower's F_p2. Check.v: 9 entries. `just prove`: 2 min 21 s, 126 closed. Next: M6a's box of `curve.py`'s
   F_p2 helpers.
+- 2026-12-07: M6a's F_p2-helpers box done: `Math/Fp2.v` (curve.py's `add2`, `mul2`, `sqr2`, `norm2` on field
+  values = F_p2's +, *, squaring, identity, via `psi2`; `normalize_spec`). Check.v: 11 entries. `just prove`:
+  2 min 06 s, 137 closed. Next: M6a's curves box.

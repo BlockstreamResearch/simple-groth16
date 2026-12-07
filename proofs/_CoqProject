@@ -21,6 +21,7 @@ theories/Math/Prime.v
 theories/Math/Primes.v
 theories/Math/Fields.v
 theories/Math/Flat.v
+theories/Math/Fp2.v
 theories/Cert/Decompile.v
 theories/Cert/Guards.v
 theories/Cert/Lift.v

@@ -44,6 +44,7 @@ theories/Main/LoopInv.v
 theories/Main/Horner.v
 theories/Main/Setup.v
 theories/Main/SetupChecks.v
+theories/Math/Curves.v
 theories/Main/SetupEnd.v
 theories/Main/Final.v
 theories/Main/FinalMain.v

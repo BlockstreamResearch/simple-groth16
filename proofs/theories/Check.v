@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -188,6 +188,19 @@ Print Assumptions Math.Fp2.psi2_add2.
 Print Assumptions Math.Fp2.psi2_mul2.
 Print Assumptions Math.Fp2.psi2_sqr2.
 Print Assumptions Math.Fp2.psi2_norm2.
+Goal True. Proof. idtac "Curves (M6a): on_g1/on_g2 mean on E: y^2 = x^3 + 3 and on E': y^2 = x^3 + 3/xi; the untwist (x w^2, y w^3) maps E'(F_p2) into E(F_p12) and keeps the affine addition and doubling formulas". Abort.
+Print Assumptions Math.Curves.on_g1_E.
+Print Assumptions Math.Curves.on_g2_E'.
+Print Assumptions Math.Curves.b2_xi.
+Print Assumptions Math.Curves.b2_div.
+Print Assumptions Math.Curves.scale_add.
+Print Assumptions Math.Curves.scale_dbl.
+Print Assumptions Math.Curves.fmap2_add.
+Print Assumptions Math.Curves.fmap2_dbl.
+Print Assumptions Math.Curves.w6_xi.
+Print Assumptions Math.Curves.untwist_on.
+Print Assumptions Math.Curves.untwist_add.
+Print Assumptions Math.Curves.untwist_dbl.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

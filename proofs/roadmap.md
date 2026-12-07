@@ -86,8 +86,8 @@ level below, never from its code.
   `just prove`.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
-  box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`). Next: the curves box (E: y² = x³+3, the twist
-  E′: y² = x³+3/ξ, the untwist into E(F_p12)). The fields box needed
+  box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`). Next: the
+  group-law box (the affine formulas `aff_add`/`aff_dbl` of `Math/Curves.v` form an abelian group). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -421,8 +421,19 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   element, `fe_one`). `mul2_f2mul`, `sqr2_f2mul`: they are `Relations`' `f2mul`; `psi2_add2`, `psi2_mul2`,
   `psi2_sqr2`, `psi2_norm2`: in MathComp's F_p2 they are +, *, squaring, the identity. The helpers' words and
   bounds on generated code stay with M5's IR checker (`acheck`), which already composes the same block specs.
-- [ ] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
-  into E(F_p12) and keeps the group law. The on-curve checks mean "on E" and "on E′".
+- [x] Curves: E: y² = x³+3, and the twist E′: y² = x³+3/ξ (`TWIST_B`). The untwist (x,y) ↦ (x·w², y·w³) maps E′(F_p2)
+  into E(F_p12) and keeps the group law. The on-curve checks mean "on E" and "on E′". Done: `Math/Curves.v` (after
+  `Main/SetupChecks.v` in `_CoqProject`: it `Require`s it and `Cert.Zp` without `Import`, as their `eqp` clashes
+  with MathComp's). `on_g1_E`, `on_g2_E'`: `on_g1`/`on_g2` ⇔ `on_curve 3 (phi x, phi y)` / `on_curve b2 (psi2 x,
+  psi2 y)` (`phi_eqp`, `psi2_eqp`: equal images ⇔ `eqp`); `b2_xi`: b′·ξ = 3 (from `twist_b_xi`), `b2_div`.
+  `aff_add`/`aff_dbl`: the affine formulas (slopes (y₂−y₁)/(x₂−x₁), 3x²/(2y)) over any field; `scale_add`,
+  `scale_dbl`: they commute with (x, y) ↦ (x w², y w³), w ≠ 0; `fmap2_add`, `fmap2_dbl`: and with field morphisms.
+  `untwist` = scale by w after `emb` (F_p2 → F_p12, an HB rmorphism); `w6_xi`: w⁶ = ξ; `untwist_on`: E′ into E;
+  `untwist_add`, `untwist_dbl`. "Keeps the group law" is at the formula level: that the formulas form a group is
+  the next box. Traps: `/=` unfolds `x ^+ 3` with a literal exponent into products (use `cbn [fst snd]`); `!mulrA`,
+  `!exprMn`, `rmorphM` match `x ^+ n` as a product by unfolding (target them: `[3%:R * _]mulrA`, put `rmorphXn`
+  and `fmorph_div` before `rmorphM`); `exact: iff_sym (psi2_eqp _ _)` cannot solve `?a.1` from a projection
+  (`apply: iff_sym` first).
 - [ ] Group law: the affine doubling and addition formulas form an abelian group (fiat-crypto's
   `Curves/Weierstrass` if it builds with our Rocq, else our own proof with `nsatz`).
 - [ ] Lines: the line at P through the untwisted T is yP + c3·xP·w + c4·w³ up to an F_p factor, with c3 = −λ and
@@ -726,3 +737,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
 - 2026-12-07: M6a's F_p2-helpers box done: `Math/Fp2.v` (curve.py's `add2`, `mul2`, `sqr2`, `norm2` on field
   values = F_p2's +, *, squaring, identity, via `psi2`; `normalize_spec`). Check.v: 11 entries. `just prove`:
   2 min 06 s, 137 closed. Next: M6a's curves box.
+- 2026-12-07: M6a's curves box done: `Math/Curves.v`: the on-curve checks mean on E / on E′ (b′ = 3/ξ); the
+  untwist maps E′(F_p2) into E(F_p12) and commutes with the affine addition and doubling formulas. Check.v: 12
+  entries. `just prove`: 2 min 07 s, 149 closed. (A transient outage of the command checker stopped the turn once
+  mid-box; the draft was kept in the scratchpad and finished on retry.) Next: M6a's group-law box.

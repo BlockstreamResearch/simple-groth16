@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines Math.Frobenius.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines Math.Frobenius Math.GroupLaw.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -239,6 +239,14 @@ Print Assumptions Math.Frobenius.psi_add.
 Print Assumptions Math.Frobenius.psi_dbl.
 Print Assumptions Math.Frobenius.psi_psi.
 Print Assumptions Math.Frobenius.psi3.
+Goal True. Proof. idtac "Group law (M6a, in progress): on y^2 = x^3 + b (2, 3, b nonzero), the chord-tangent addition has identity, inverses, closure, commutativity and cancellation". Abort.
+Print Assumptions Math.GroupLaw.add0p.
+Print Assumptions Math.GroupLaw.addp0.
+Print Assumptions Math.GroupLaw.addN.
+Print Assumptions Math.GroupLaw.oc_add.
+Print Assumptions Math.GroupLaw.addC.
+Print Assumptions Math.GroupLaw.neg_add.
+Print Assumptions Math.GroupLaw.cancel.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

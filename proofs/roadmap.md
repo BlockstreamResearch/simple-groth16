@@ -87,9 +87,10 @@ level below, never from its code.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
   box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`); constants box
-  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box); lines box done (`Math/Lines.v`); Frobenius box done (`Math/Frobenius.v`). **Stopped at (2026-12-07):** waiting
-  for the user's approval before the next box (the user asks for approval per box). M6a boxes left: group law
-  (open choice below), group orders (Hasse; needs the group law), the cross-check against `bn254.py`. Open choice for the group-law box: fiat-crypto's
+  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box); lines box done (`Math/Lines.v`); Frobenius box done (`Math/Frobenius.v`); group-law box in progress (approved:
+  algebra-tactics, built into MathComp 2.6). **Stopped at (2026-12-07):** `Math/GroupLaw.v` has everything but
+  associativity (committed); next: associativity (plan in the group-law box below), then ask before the next box.
+  M6a boxes left after it: group orders (Hasse), the cross-check against `bn254.py`. Former open choice for the group-law box: fiat-crypto's
   `Curves/Weierstrass` (a download, needs approval) or our own proof (Stdlib's `ring`/`nsatz` do not work on
   MathComp fields, see the lines box; MathComp's `algebra-tactics` would be a download too). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
@@ -439,7 +440,15 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   and `fmorph_div` before `rmorphM`); `exact: iff_sym (psi2_eqp _ _)` cannot solve `?a.1` from a projection
   (`apply: iff_sym` first).
 - [ ] Group law: the affine doubling and addition formulas form an abelian group (fiat-crypto's
-  `Curves/Weierstrass` if it builds with our Rocq, else our own proof with `nsatz`).
+  `Curves/Weierstrass` if it builds with our Rocq, else our own proof with `nsatz`). In progress (user's choice,
+  2026-12-07: algebra-tactics; it is built into MathComp 2.6 as `ring_tactic`/`field_tactic`, no download):
+  `Math/GroupLaw.v`, over any field with 2, 3, b ≠ 0, points `option (K * K)`: `add0p`, `addp0`, `addN`,
+  `oc_add`, `addC`, `neg_add`, `cancel` ((P+Q)+(−Q) = P; helpers `chord_tan_slope`, `chord_tan`, `chord_y0`,
+  `dbl_dbl`, `dbl_back`, `chord_back`). `field: Hp Hq` decides the identities modulo the curve equations (the
+  generic associativity identity takes 0.1 s); its nonzero side conditions are a hypothesis times a known
+  nonzero squared: tactic `nz`. Left: associativity. Plan: the inverse cases by `cancel` + `addC` + `neg_add`
+  (P+Q = O; Q+R = O; P+Q = −R; P = −(Q+R)); the rest are chord/doubling kinds of the four additions, each a
+  `field` identity; (P,Q,R) ↔ (R,Q,P) by `addC` halves them; P = P + R is impossible by `cancel`.
 - [x] Lines: the line at P through the untwisted T is yP + c3·xP·w + c4·w³ up to an F_p factor, with c3 = −λ and
   c4 = λ·xT − yT. Done: `Math/Lines.v` (after `Math/Curves.v`); the factor is 1. `line_at T l P` = P.2 − T.2 −
   l(P.1 − T.1) over any field; `line_at_chord`; `slope_add_iff`, `slope_dbl_iff`: `Relations.step`'s slope equations
@@ -784,3 +793,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   `FROB_W`, n = 1..3; π⁶(w) = −w; π^n(r(w)) = r(t_n)); ψ = `g2_frobenius` keeps E′ and the affine formulas
   (untwist ∘ ψ = π ∘ untwist), ψ² = (ωx, −y), ψ³ by FROB3. Check.v: 18 entries. `just prove`: 2 min 23 s, 184
   closed. Stopped for approval: the remaining M6a boxes (group law, group orders) need the group-law decision.
+- 2026-12-07: M6a's group-law box started (the user chose algebra-tactics; found it already in MathComp 2.6.0 as
+  `ring_tactic`/`field_tactic`, so no download; the opam package would have downgraded MathComp to 2.5).
+  `Math/GroupLaw.v`: identity, inverse, closure, commutativity, `neg_add`, cancellation. Check.v: 7 entries.
+  `just prove`: 2 min 17 s, 191 closed. Next: associativity.

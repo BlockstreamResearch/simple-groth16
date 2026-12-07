@@ -87,9 +87,9 @@ level below, never from its code.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
   box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`); constants box
-  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box); lines box done (`Math/Lines.v`). **Stopped at
-  (2026-12-07):** waiting for the user's approval before the next box (the user asks for approval per box). Next:
-  the Frobenius box (with `FROB_W`: w^(p^n) ≡ t_n mod M). Open choice for the group-law box: fiat-crypto's
+  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box); lines box done (`Math/Lines.v`); Frobenius box done (`Math/Frobenius.v`). **Stopped at (2026-12-07):** waiting
+  for the user's approval before the next box (the user asks for approval per box). M6a boxes left: group law
+  (open choice below), group orders (Hasse; needs the group law), the cross-check against `bn254.py`. Open choice for the group-law box: fiat-crypto's
   `Curves/Weierstrass` (a download, needs approval) or our own proof (Stdlib's `ring`/`nsatz` do not work on
   MathComp fields, see the lines box; MathComp's `algebra-tactics` would be a download too). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
@@ -452,8 +452,20 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   fails), so identities are rewritten by hand (an own group-law proof would want MathComp's `algebra-tactics`, a
   download); after `rmorphM` splits a / b, `fmorph_div` no longer matches (add `fmorphV`); `add_l T Q` alone
   cannot infer the field: annotate `(T Q : K * K)`.
-- [ ] Frobenius: ψ on E′ (`FROB1`–`FROB3`) is an endomorphism, and ψ² scales x by a cube root of unity and negates y.
-  π^n on F_p12 is a ↦ a(t_n): w^p ≡ t_1, w^(p²) ≡ t_2, w^(p⁶) ≡ −w (mod M).
+- [x] Frobenius: ψ on E′ (`FROB1`–`FROB3`) is an endomorphism, and ψ² scales x by a cube root of unity and negates y.
+  π^n on F_p12 is a ↦ a(t_n): w^p ≡ t_1, w^(p²) ≡ t_2, w^(p⁶) ≡ −w (mod M). Done: `Math/Frobenius.v` (after
+  `Math/Constants.v`), with `FROB_W` (from the constants box). π = MathComp's `pFrobenius_aut` on F_p12
+  (`pchar_F12` from E); `iter_Fr`: π^n(a) = a^(p^n); `Fr_E`: π fixes F_p; `psi2_conj`: on F_p2, x^p is
+  `f2conj` (p ≡ 3 mod 4); `Fr_w`: π(w) = w·γ, γ = ξ^((p−1)/6) (p ≡ 1 mod 6, `GAMMA` by `f2powp`); `iter_Fr_w`:
+  π^n(w) = w·`GW n`; `frob_w1`..`3`: π^n(w) = t_n (`tw n`, `Relations.frob_w`'s sum of `FROB_W n`, checked on
+  Z pairs), `frob_w6`: π⁶(w) = −w; `iter_Fr_hm`, `frob_tw`: π^n(r(w)) = r(t_n). ψ (`psi` = `g2_frobenius` on
+  field values, `psi_g2`): FROB1_2 = γ², FROB1_3 = γ³, so `untwist_psi`: untwist ∘ ψ = π ∘ untwist; `psi_on`,
+  `psi_add`, `psi_dbl`; `psi_psi`: ψ²(x, y) = (ω x, −y), ω = N(FROB1_2) = `OMEGA`, N(FROB1_3) = −1; `psi3`: ψ³
+  by FROB3_2, FROB3_3. Traps: `pn` is in the types ('F_pn): rewrite it only in an exponent (`expr_pn6`);
+  `rmorph*` leave `FrM`'s coercion, which plain-`Fr` lemmas do not match (restate: `Fr_mul`, `Fr_exp`);
+  `case` on a pair equality, `congr (_, _)`, `//` on `_ != 0`, and a closing `by` that unfolds `gam` each
+  computed in F_p12/F_p2 (hang or 42 s): `congr1 fst`, `f_equal2 pair`, `expf_neq0`, fold with `-/gam`; the
+  literal `-1` is `Zneg 1`, not `Z.opp 1` (`phiN 1`).
 - [x] Constants: `THREE_HALVES`, `KAPPA` = 1/(3ξ), and the cube root in `DERIVED` (`FROB_W`: the Frobenius box).
   Done: `Math/Constants.v`: `half3_F` (`Cert/Zp.v`'s `half3` = 3/2 in F_p), `kappa_F` (ψ₂(KAPPA) = (3ξ)⁻¹, from
   `kappa_mul` by `vm_compute`), `R3_omega`/`omega_frob` (`Main/Final.v`'s `OMEGA` = ξ^((p²−1)/3) = `R3`),
@@ -768,3 +780,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   tangent slopes; the line at P through the untwisted T with the untwisted slope is yP − λ·xP·w + (λxT − yT)·w³,
   exactly `Relations.odd_line`'s shape. Found: Stdlib's `ring` cannot be used on MathComp fields. Check.v: 9
   entries. `just prove`: 2 min 08 s, 166 closed. Stopped for approval before the Frobenius box.
+- 2026-12-07: M6a's Frobenius box done (approved by the user): `Math/Frobenius.v`: π on F_p12 (π^n(w) = t_n,
+  `FROB_W`, n = 1..3; π⁶(w) = −w; π^n(r(w)) = r(t_n)); ψ = `g2_frobenius` keeps E′ and the affine formulas
+  (untwist ∘ ψ = π ∘ untwist), ψ² = (ωx, −y), ψ³ by FROB3. Check.v: 18 entries. `just prove`: 2 min 23 s, 184
+  closed. Stopped for approval: the remaining M6a boxes (group law, group orders) need the group-law decision.

@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines Math.Frobenius.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -220,6 +220,25 @@ Print Assumptions Math.Lines.untwist_dbl_l.
 Print Assumptions Math.Lines.line_untwist.
 Print Assumptions Math.Lines.line_chord.
 Print Assumptions Math.Lines.line_tangent.
+Goal True. Proof. idtac "Frobenius (M6a): pi^n(w) = t_n (FROB_W) for n = 1..3 and pi^n(a) = a(t_n); psi = g2_frobenius keeps E' and the formulas (untwist . psi = pi . untwist); psi^2 (x, y) = (omega x, -y); psi^3 by FROB3". Abort.
+Print Assumptions Math.Frobenius.iter_Fr.
+Print Assumptions Math.Frobenius.Fr_E.
+Print Assumptions Math.Frobenius.psi2_conj.
+Print Assumptions Math.Frobenius.Fr_w.
+Print Assumptions Math.Frobenius.iter_Fr_w.
+Print Assumptions Math.Frobenius.frob_w1.
+Print Assumptions Math.Frobenius.frob_w2.
+Print Assumptions Math.Frobenius.frob_w3.
+Print Assumptions Math.Frobenius.frob_w6.
+Print Assumptions Math.Frobenius.iter_Fr_hm.
+Print Assumptions Math.Frobenius.frob_tw.
+Print Assumptions Math.Frobenius.psi_g2.
+Print Assumptions Math.Frobenius.untwist_psi.
+Print Assumptions Math.Frobenius.psi_on.
+Print Assumptions Math.Frobenius.psi_add.
+Print Assumptions Math.Frobenius.psi_dbl.
+Print Assumptions Math.Frobenius.psi_psi.
+Print Assumptions Math.Frobenius.psi3.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

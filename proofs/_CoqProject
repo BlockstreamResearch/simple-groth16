@@ -49,6 +49,7 @@ theories/Math/Lines.v
 theories/Main/SetupEnd.v
 theories/Main/Final.v
 theories/Math/Constants.v
+theories/Math/Frobenius.v
 theories/Main/FinalMain.v
 theories/Main/Range.v
 theories/Main/Impl.v

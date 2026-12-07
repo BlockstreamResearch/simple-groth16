@@ -239,7 +239,7 @@ Print Assumptions Math.Frobenius.psi_add.
 Print Assumptions Math.Frobenius.psi_dbl.
 Print Assumptions Math.Frobenius.psi_psi.
 Print Assumptions Math.Frobenius.psi3.
-Goal True. Proof. idtac "Group law (M6a, in progress): on y^2 = x^3 + b (2, 3, b nonzero), the chord-tangent addition has identity, inverses, closure, commutativity and cancellation". Abort.
+Goal True. Proof. idtac "Group law (M6a): on y^2 = x^3 + b (2, 3, b nonzero), the chord-tangent addition is an abelian group law: identity, inverses, closure, commutativity, cancellation and associativity (the eight chord/tangent identities)". Abort.
 Print Assumptions Math.GroupLaw.add0p.
 Print Assumptions Math.GroupLaw.addp0.
 Print Assumptions Math.GroupLaw.addN.
@@ -247,6 +247,17 @@ Print Assumptions Math.GroupLaw.oc_add.
 Print Assumptions Math.GroupLaw.addC.
 Print Assumptions Math.GroupLaw.neg_add.
 Print Assumptions Math.GroupLaw.cancel.
+Print Assumptions Math.GroupLaw.addNK.
+Print Assumptions Math.GroupLaw.addI.
+Print Assumptions Math.GroupLaw.idA1.
+Print Assumptions Math.GroupLaw.idA2.
+Print Assumptions Math.GroupLaw.idA3.
+Print Assumptions Math.GroupLaw.idA4.
+Print Assumptions Math.GroupLaw.idA5.
+Print Assumptions Math.GroupLaw.idA6.
+Print Assumptions Math.GroupLaw.idA7.
+Print Assumptions Math.GroupLaw.idA8.
+Print Assumptions Math.GroupLaw.addA.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

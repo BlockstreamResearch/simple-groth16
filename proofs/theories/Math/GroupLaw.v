@@ -7,7 +7,12 @@
     Done: identity ([add0p], [addp0]), inverse ([addN]), closure ([oc_add]), commutativity ([addC]),
     [neg_add], cancellation ([cancel]: (P + Q) + (-Q) = P; when the chord through P, Q meets the curve again
     at x_Q it is tangent there: [chord_tan_slope], so P = 2(-Q), [chord_tan]; y_Q = 0 would force b = 0,
-    [chord_y0]).  Associativity: in progress. *)
+    [chord_y0]), associativity ([addA]).
+    Associativity: the inverse cases reduce to [cancel] ([addNK], [add_eq0], [addI]); otherwise each of the
+    four sums is a chord or a tangent ([add_kind]), and every possible combination is one of eight
+    [field] identities [idA1]..[idA8] (the two kinds not covered are impossible, as P + Q = Q or Q + R = Q
+    would make a point infinite; when both inner sums are doublings, [addC]).  Nested nonzero side
+    conditions are closed by [nzp] with cofactors found numerically. *)
 
 From mathcomp Require Import ssreflect ssrfun ssrbool eqtype ssrnat seq ssralg ring_tactic field_tactic.
 From Groth16 Require Import Math.Curves.
@@ -196,5 +201,181 @@ Proof.
         { by rewrite [LHS]surjective_pairing (chord_same Hx Hxs) Hxs. }
         by rewrite neg_neq // E (chord_tan Hp Hq Hx Hy2 Hxs).
     + by rewrite chord_back.
+Qed.
+
+(** ** Associativity: the eight chord/tangent identities *)
+Ltac unf := unfold aff_add, aff_dbl, add_x, add_l, dbl_x, dbl_l in *; cbn [fst snd] in *.
+
+(** A nested field side goal [e != 0] is [h * c = e] (up to sign) for a hypothesis [h != 0] and a product
+    [c] of other nonzero hypotheses; the cofactors were found by evaluating at random curve points. *)
+Lemma nz_p (h c e : K) : h != 0 -> c != 0 -> h * c = e -> e != 0. Proof. by move=> H C <-; rewrite mulf_neq0. Qed.
+Lemma nz_pN (h c e : K) : h != 0 -> c != 0 -> - (h * c) = e -> e != 0.
+Proof. by move=> H C <-; rewrite oppr_eq0 mulf_neq0. Qed.
+Ltac nzp H C := first [ apply: (nz_p H C); field by nz | apply: (nz_pN H C); field by nz ].
+
+(** Each identity destructs its points: [field] on coordinate atoms is several times faster than on [p.1]. *)
+
+(* all four sums by chords *)
+Lemma idA1 p q r : on_curve b p -> on_curve b q -> on_curve b r ->
+  q.1 - p.1 != 0 -> r.1 - q.1 != 0 -> r.1 - (aff_add p q).1 != 0 -> (aff_add q r).1 - p.1 != 0 ->
+  aff_add (aff_add p q) r = aff_add p (aff_add q r).
+Proof.
+  case: p q r => [x1 y1] [x2 y2] [x3 y3]; rewrite /on_curve; cbn [fst snd] => Ep Eq Er N1 N2 N3 N4.
+  unf. apply: (f_equal2 pair); field: Ep Eq Er by nz.
+Qed.
+
+(* p = q + r *)
+Lemma idA2 q r : on_curve b q -> on_curve b r ->
+  r.1 - q.1 != 0 -> q.1 - (aff_add q r).1 != 0 -> r.1 - (aff_add (aff_add q r) q).1 != 0 -> (aff_add q r).2 != 0 ->
+  aff_add (aff_add (aff_add q r) q) r = aff_dbl (aff_add q r).
+Proof.
+  case: q r => [x2 y2] [x3 y3]; rewrite /on_curve; cbn [fst snd] => Eq Er N1 N2 N3 N4.
+  have N5 : 2%:R * (aff_add (x2, y2) (x3, y3)).2 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Eq Er by first [ done | nzp N4 (expf_neq0 3 N1) | nzp N3 (mulf_neq0 (expf_neq0 6 N1) (expf_neq0 2 N2)) | nz ].
+Qed.
+
+(* r = p + q *)
+Lemma idA3 p q : on_curve b p -> on_curve b q ->
+  q.1 - p.1 != 0 -> (aff_add p q).1 - q.1 != 0 -> (aff_add q (aff_add p q)).1 - p.1 != 0 -> (aff_add p q).2 != 0 ->
+  aff_dbl (aff_add p q) = aff_add p (aff_add q (aff_add p q)).
+Proof.
+  case: p q => [x1 y1] [x2 y2]; rewrite /on_curve; cbn [fst snd] => Ep Eq N1 N2 N3 N4.
+  have N5 : 2%:R * (aff_add (x1, y1) (x2, y2)).2 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Ep Eq by first [ done | nzp N4 (expf_neq0 3 N1) | nzp N3 (mulf_neq0 (expf_neq0 6 N1) (expf_neq0 2 N2)) | nz ].
+Qed.
+
+(* q = - q *)
+Lemma idA4 p q : on_curve b p -> on_curve b q ->
+  q.2 = 0 -> q.1 - p.1 != 0 -> p.2 != 0 -> (aff_add p q).2 != 0 -> aff_dbl (aff_add p q) = aff_dbl p.
+Proof.
+  case: p q => [x1 y1] [x2 y2]; rewrite /on_curve; cbn [fst snd] => Ep Eq E N1 N2 N3.
+  have N4 : 2%:R * (aff_add (x1, y1) (x2, y2)).2 != 0 by rewrite mulf_neq0.
+  have N5 : 2%:R * y1 != 0 by rewrite mulf_neq0.
+  have Eq' : x2 ^+ 3 = - b by rewrite -[x2 ^+ 3](addrK b) -Eq E expr0n /= sub0r.
+  move: N3 N4. rewrite E => N3 N4. unf. apply: (f_equal2 pair); field: Ep Eq' by first [ done | nzp N3 (expf_neq0 3 N1) | nz ].
+Qed.
+
+(* r = q *)
+Lemma idA5 p q : on_curve b p -> on_curve b q ->
+  q.1 - p.1 != 0 -> q.2 != 0 -> q.1 - (aff_add p q).1 != 0 -> (aff_dbl q).1 - p.1 != 0 ->
+  aff_add (aff_add p q) q = aff_add p (aff_dbl q).
+Proof.
+  case: p q => [x1 y1] [x2 y2]; rewrite /on_curve; cbn [fst snd] => Ep Eq N1 N2 N3 N4.
+  have N5 : 2%:R * y2 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Ep Eq by nz.
+Qed.
+
+(* r = q, p = 2 q *)
+Lemma idA6 q : on_curve b q ->
+  q.2 != 0 -> q.1 - (aff_dbl q).1 != 0 -> q.1 - (aff_add (aff_dbl q) q).1 != 0 -> (aff_dbl q).2 != 0 ->
+  aff_add (aff_add (aff_dbl q) q) q = aff_dbl (aff_dbl q).
+Proof.
+  case: q => [x2 y2]; rewrite /on_curve; cbn [fst snd] => Eq N1 N2 N3 N4.
+  have N5 : 2%:R * y2 != 0 by rewrite mulf_neq0. have N6 : 2%:R * (aff_dbl (x2, y2)).2 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Eq by first [ done | nzp N1 (mulf_neq0 (expf_neq0 2 N5) N6)
+    | nzp N1 (mulf_neq0 (mulf_neq0 (expf_neq0 3 H2) (expf_neq0 6 N5)) N6) | nz ].
+Qed.
+
+(* q = p *)
+Lemma idA7 p r : on_curve b p -> on_curve b r ->
+  p.2 != 0 -> r.1 - (aff_dbl p).1 != 0 -> r.1 - p.1 != 0 -> (aff_add p r).1 - p.1 != 0 ->
+  aff_add (aff_dbl p) r = aff_add p (aff_add p r).
+Proof.
+  case: p r => [x1 y1] [x3 y3]; rewrite /on_curve; cbn [fst snd] => Ep Er N1 N2 N3 N4.
+  have N5 : 2%:R * y1 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Ep Er by nz.
+Qed.
+
+(* q = p, r = 2 p *)
+Lemma idA8 p : on_curve b p ->
+  p.2 != 0 -> (aff_dbl p).2 != 0 -> (aff_dbl p).1 - p.1 != 0 -> (aff_add p (aff_dbl p)).1 - p.1 != 0 ->
+  aff_dbl (aff_dbl p) = aff_add p (aff_add p (aff_dbl p)).
+Proof.
+  case: p => [x1 y1]; rewrite /on_curve; cbn [fst snd] => Ep N1 N2 N3 N4.
+  have N5 : 2%:R * y1 != 0 by rewrite mulf_neq0. have N6 : 2%:R * (aff_dbl (x1, y1)).2 != 0 by rewrite mulf_neq0.
+  unf. apply: (f_equal2 pair); field: Ep by first [ done | nzp N1 (mulf_neq0 (mulf_neq0 (expf_neq0 2 H2) N2) (expf_neq0 6 N5))
+    | nzp N1 (mulf_neq0 (mulf_neq0 H2 N2) (expf_neq0 2 N5)) | nz ].
+Qed.
+
+(** ** Associativity *)
+Lemma addNK P Q : oc P -> oc Q -> add (neg P) (add P Q) = Q.
+Proof. move=> HP HQ. by rewrite (addC (oc_neg HP) (oc_add HP HQ)) (addC HP HQ) (cancel HQ HP). Qed.
+
+Lemma add_eq0 P Q : oc P -> oc Q -> add P Q = None -> Q = neg P.
+Proof. move=> HP HQ E. by rewrite -(addNK HP HQ) E addp0. Qed.
+
+Lemma addI P Q R : oc P -> oc Q -> oc R -> add P Q = add P R -> Q = R.
+Proof. move=> HP HQ HR E. by rewrite -(addNK HP HQ) E addNK. Qed.
+
+Lemma add_idl P Q : oc P -> oc Q -> add P Q = Q -> P = None.
+Proof. move=> HP HQ E. by rewrite -(cancel HP HQ) E addN. Qed.
+
+Lemma add_idr P Q : oc P -> oc Q -> add P Q = P -> Q = None.
+Proof. move=> HP HQ E. by rewrite -(addNK HP HQ) E (addC (oc_neg HP) HP) addN. Qed.
+
+(** Which formula a sum of two affine points uses. *)
+Variant kind (p q s : K * K) : Prop :=
+  | KC of p.1 != q.1 & s = aff_add p q
+  | KD of p = q & p.2 != 0 & s = aff_dbl p.
+
+Lemma add_kind p q s : on_curve b p -> on_curve b q -> add (Some p) (Some q) = Some s -> kind p q s.
+Proof.
+  case: p q => [x1 y1] [x2 y2] Hp Hq /=. case: (eqVneq x1 x2) => Hx.
+  - case: (eqVneq y1 (- y2)) => Hy // [<-].
+    have Ey : y1 = y2 by case: (same_x Hp Hq Hx) => // E; move: Hy; rewrite E eqxx.
+    apply: KD => //=; first by rewrite Hx Ey.
+    by apply: contraNneq Hy => Hy0; rewrite -Ey Hy0 oppr0.
+  - by move=> [<-]; apply: KC.
+Qed.
+
+Lemma eq_neg_y (q : K * K) : Some q = neg (Some q) -> q.2 = 0.
+Proof.
+  move/(congr1 (fun o => if o is Some x then x.2 else 0)) => /= /eqP.
+  by rewrite -addr_eq0 -mulr2n -mulr_natl mulf_eq0 (negbTE H2) => /eqP.
+Qed.
+
+Ltac side := first [ assumption | rewrite subr_eq0; first [ assumption | rewrite eq_sym; assumption ] ].
+
+Lemma addA P Q R : oc P -> oc Q -> oc R -> add P (add Q R) = add (add P Q) R.
+Proof.
+  case: P => [p|] HP //; case: Q => [q|] HQ //; case: R => [r|] HR; last by rewrite !addp0.
+  have Hp : on_curve b p := HP. have Hq : on_curve b q := HQ. have Hr : on_curve b r := HR.
+  case ES: (add (Some p) (Some q)) => [s|]; last first.
+  { by rewrite (add_eq0 HP HQ ES) -{1}[Some p]negK (addNK (oc_neg HP) HR). }
+  case ET: (add (Some q) (Some r)) => [t|]; last first.
+  { by rewrite (add_eq0 HQ HR ET) addp0 -ES (cancel HP HQ). }
+  have HS : oc (Some s) by rewrite -ES; exact: oc_add. have HT : oc (Some t) by rewrite -ET; exact: oc_add.
+  have Hs : on_curve b s := HS. have Ht : on_curve b t := HT.
+  case EU: (add (Some s) (Some r)) => [u|]; last first.
+  { have Er := add_eq0 HS HR EU.
+    have : neg (Some t) = Some p by rewrite -ET Er (neg_add HQ (oc_neg HS)) negK (addC (oc_neg HQ) HS) -ES (cancel HP HQ).
+    by move/(congr1 neg); rewrite negK => ->; rewrite addN. }
+  case EV: (add (Some p) (Some t)) => [v|]; last first.
+  { have Et := add_eq0 HP HT EV.
+    have Er : Some r = neg (Some s) by rewrite -(addNK HQ HR) ET Et -(neg_add HQ HP) (addC HQ HP) ES.
+    by move: EU; rewrite Er addN. }
+  have K1 := add_kind Hp Hq ES. have K2 := add_kind Hq Hr ET.
+  have K3 := add_kind Hs Hr EU. have K4 := add_kind Hp Ht EV.
+  case: K1 => [N1 Es | Epq Ny1 Es]; case: K2 => [N2 Et | Eqr Ny2 Et]; subst s t.
+  - case: K3 => [N3 Eu | Esr Ns Eu]; case: K4 => [N4 Ev | Ept Np Ev]; subst u v; congr Some; symmetry.
+    + apply: idA1 => //; side.
+    + rewrite Ept in N1 N3 Np *. apply: idA2 => //; side.
+    + subst r. apply: idA3 => //; side.
+    + subst r. move: ET; rewrite -Ept => ET.
+      have E1 : add (Some (aff_add p q)) (Some q) = add (Some (aff_add p q)) (neg (Some q)).
+      { by rewrite (addC HS HQ) ET -ES (cancel HP HQ). }
+      have Hy0 := eq_neg_y (addI HS HQ (oc_neg HQ) E1).
+      apply: idA4 => //; side.
+  - subst r. case: K3 => [N3 Eu | Esr Ns Eu].
+    + case: K4 => [N4 Ev | Ept Np Ev]; subst u v; congr Some; symmetry.
+      * apply: idA5 => //; side.
+      * rewrite Ept in N1 N3 Np *. apply: idA6 => //; side.
+    + by have := add_idl HP HQ (etrans ES (congr1 Some Esr)).
+  - subst q. case: K4 => [N4 Ev | Ept Np Ev].
+    + case: K3 => [N3 Eu | Esr Ns Eu]; subst u v; congr Some; symmetry.
+      * apply: idA7 => //; side.
+      * subst r. apply: idA8 => //; side.
+    + by move: ET; rewrite -Ept => /(add_idr HP HR).
+  - subst q r. by rewrite -EU -EV (addC HP HS).
 Qed.
 End GroupLaw.

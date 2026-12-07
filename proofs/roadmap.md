@@ -87,10 +87,11 @@ level below, never from its code.
 - **M6a (in progress, switched to on 2026-12-04, before M7b: M7b needs M6b and M7a, which need M6a):** first
   box done (BN254's integers, on Stdlib's `Z`); fields box done (`Math/Fields.v`, the first MathComp file); flat-form
   box done (`Math/Flat.v`); F_p2-helpers box done (`Math/Fp2.v`); curves box done (`Math/Curves.v`); constants box
-  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box). **Stopped at (2026-12-07):** waiting for the
-  user's approval before the next box. Open choice for the group-law box: fiat-crypto's `Curves/Weierstrass` (a
-  download, needs approval) or our own proof (no MathComp `ring`/`nsatz` here: long). The lines and Frobenius boxes
-  do not need it: next is the lines box, then Frobenius (with `FROB_W`: w^(p^n) ≡ t_n mod M). The fields box needed
+  done (`Math/Constants.v`, `FROB_W` moved to the Frobenius box); lines box done (`Math/Lines.v`). **Stopped at
+  (2026-12-07):** waiting for the user's approval before the next box (the user asks for approval per box). Next:
+  the Frobenius box (with `FROB_W`: w^(p^n) ≡ t_n mod M). Open choice for the group-law box: fiat-crypto's
+  `Curves/Weierstrass` (a download, needs approval) or our own proof (Stdlib's `ring`/`nsatz` do not work on
+  MathComp fields, see the lines box; MathComp's `algebra-tactics` would be a download too). The fields box needed
   MathComp (**Libraries**: `coq-mathcomp-ssreflect`, `-algebra`, `-field`, pinned for Rocq 9.0.1): not installed
   in the switch yet, a download the user approves (approved and installed 2026-12-04: MathComp 2.6.0 for the
   switch's pinned Rocq 9.1.0, not 9.0.1 as written above). Plan for the fields box: F_p as MathComp's 'F_p
@@ -439,8 +440,18 @@ Every fact and constant of `bn254.py`, `poly.py` and `pairing.py` that the gener
   (`apply: iff_sym` first).
 - [ ] Group law: the affine doubling and addition formulas form an abelian group (fiat-crypto's
   `Curves/Weierstrass` if it builds with our Rocq, else our own proof with `nsatz`).
-- [ ] Lines: the line at P through the untwisted T is yP + c3·xP·w + c4·w³ up to an F_p factor, with c3 = −λ and
-  c4 = λ·xT − yT.
+- [x] Lines: the line at P through the untwisted T is yP + c3·xP·w + c4·w³ up to an F_p factor, with c3 = −λ and
+  c4 = λ·xT − yT. Done: `Math/Lines.v` (after `Math/Curves.v`); the factor is 1. `line_at T l P` = P.2 − T.2 −
+  l(P.1 − T.1) over any field; `line_at_chord`; `slope_add_iff`, `slope_dbl_iff`: `Relations.step`'s slope equations
+  (λ(xq − x) − (yq − y) = 0, λy − (3/2)x² = 0) ⇔ λ = `add_l`/`dbl_l` (x's differ, y ≠ 0); `scale_add_l`,
+  `scale_dbl_l`, `fmap2_add_l`, `fmap2_dbl_l`: slopes scale by w and commute with morphisms; `line_scale` (the
+  identity); `untwist_add_l`, `untwist_dbl_l`: the untwisted slope is emb(λ)·w; `line_untwist`, `line_chord`,
+  `line_tangent`: at P = (E xP, E yP), the line is E yP + emb(−λ)·E xP·w + emb(λ xT − yT)·w³ (`Relations.odd_line`
+  with `sub (k 0) lam` and `m`). Linking `Relations`' ring (k, X, U) to F_p12: M6b's parametricity. Traps: Stdlib's
+  `ring` cannot be declared on a MathComp field (`+` elaborates through different instance paths, reification
+  fails), so identities are rewritten by hand (an own group-law proof would want MathComp's `algebra-tactics`, a
+  download); after `rmorphM` splits a / b, `fmorph_div` no longer matches (add `fmorphV`); `add_l T Q` alone
+  cannot infer the field: annotate `(T Q : K * K)`.
 - [ ] Frobenius: ψ on E′ (`FROB1`–`FROB3`) is an endomorphism, and ψ² scales x by a cube root of unity and negates y.
   π^n on F_p12 is a ↦ a(t_n): w^p ≡ t_1, w^(p²) ≡ t_2, w^(p⁶) ≡ −w (mod M).
 - [x] Constants: `THREE_HALVES`, `KAPPA` = 1/(3ξ), and the cube root in `DERIVED` (`FROB_W`: the Frobenius box).
@@ -753,3 +764,7 @@ Pr[BadChallenge(ρ, z)], with SHA-256 as a random oracle.
   root of 1 in F_p; `FROB_W` moved to the Frobenius box). Check.v: 8 entries. `just prove`: 2 min 07 s, 157 closed.
   Group-law box deferred (fiat-crypto download or own proof: the user's call). Stopped for approval (the user
   asked for it) before the next box: the lines box.
+- 2026-12-07: M6a's lines box done (approved by the user): `Math/Lines.v`: the slope equations pick the chord and
+  tangent slopes; the line at P through the untwisted T with the untwisted slope is yP − λ·xP·w + (λxT − yT)·w³,
+  exactly `Relations.odd_line`'s shape. Found: Stdlib's `ring` cannot be used on MathComp fields. Check.v: 9
+  entries. `just prove`: 2 min 08 s, 166 closed. Stopped for approval before the Frobenius box.

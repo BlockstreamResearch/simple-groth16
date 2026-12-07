@@ -8,7 +8,7 @@
 From Groth16 Require Import Arith.Montgomery Examples.FpMulCorrect Tests.Sha256Tests.
 From Groth16 Require Import Functions.Words Functions.Eval Arith.Blocks Tests.BlocksExport Cert.IR Cert.Lift
   Functions.StepD Functions.QChunk Functions.T6 Functions.StepA Tests.RelationsTest Pairing.Bridge Main.Loop Main.Bodies Main.StepOk Main.LoopInv Main.WinLoop Main.Values Main.Horner Main.Setup Main.Start Main.SetupChecks Main.SetupEnd Cert.Guards Main.Final Main.FinalMain Main.Range Main.Impl Main.Export Math.BN254 Math.Prime Math.Primes.
-From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants.
+From Groth16 Require Math.Fields Math.Flat Math.Fp2 Math.Curves Math.Constants Math.Lines.
 
 Goal True. Proof. idtac "reduce_exact (level 1): the CRT-Montgomery reduction is exact below CRT_MAX". Abort.
 Print Assumptions reduce_exact.
@@ -210,6 +210,16 @@ Print Assumptions Math.Constants.R3_omega.
 Print Assumptions Math.Constants.omega_frob.
 Print Assumptions Math.Constants.omega_cube.
 Print Assumptions Math.Constants.omega_neq1.
+Goal True. Proof. idtac "Lines (M6a): the slope equations pick the chord and tangent slopes; the line at P in E(F_p) through the untwisted T with the untwisted slope is yP - lambda xP w + (lambda xT - yT) w^3".  Abort.
+Print Assumptions Math.Lines.line_at_chord.
+Print Assumptions Math.Lines.slope_add_iff.
+Print Assumptions Math.Lines.slope_dbl_iff.
+Print Assumptions Math.Lines.line_scale.
+Print Assumptions Math.Lines.untwist_add_l.
+Print Assumptions Math.Lines.untwist_dbl_l.
+Print Assumptions Math.Lines.line_untwist.
+Print Assumptions Math.Lines.line_chord.
+Print Assumptions Math.Lines.line_tangent.
 
 Goal True. Proof. idtac "Blocks (level 1): each F_p block of fp.py and curve.py: its word, bound and value in F_p". Abort.
 Print Assumptions mul_spec.

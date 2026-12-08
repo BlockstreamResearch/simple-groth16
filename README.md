@@ -7,6 +7,8 @@ A Python generator compiles a snarkjs verification key into a Simplicity program
 - **Groth16**, the cheaper one, whose setup is per circuit;
 - **fflonk**, whose setup is universal.
 
+Both work on BN254. Both also have a BLS12-381 version for circom circuits ([below](#bls12-381)).
+
 > ⚠️ This is experimental research code. It has not been independently audited. Don't use it with funds you cannot lose. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## What it supports
@@ -36,6 +38,52 @@ Simplicity has jets for SHA-256 and for arithmetic modulo the secp256k1 primes, 
 - **fflonk** reuses the arithmetic and the pairing identity, with both of its G2 points constants of the key. It adds a Keccak-256 transcript, F_r arithmetic for the opening, and a G1 multi-scalar multiplication with hints.
 
 Each verifying key gives its own program (2.8 MB of Simplicity text for the toy circuit), so the repository has no hand-written Simplicity. The tools write the programs into `build/`. The [Groth16 document](docs/groth16.md) explains the method, and [benchmarks](docs/benchmarks.md) has the numbers.
+
+## BLS12-381
+
+The Groth16 verifier also runs on BLS12-381, for circom circuits compiled with `circom -p bls12381`. `tools/groth16_snarkjs.py` reads the curve from the key (`"curve": "bls12381"`) and takes the same options.
+
+| | BLS12-381 | BN254 |
+|---|---|---|
+| cost, one public signal, before padding | 157.1 M mWU | 47.7 M mWU |
+| cost with padding | 161.4 M mWU (134 blocks, 68.6 kB) | none needed |
+| pruned program, witness without padding | 66 kB, 27.5 kB | 34 kB, 16 kB |
+| the input's weight | about 161.8 kWU | about 50 kWU |
+
+The spend fits under the 400 kWU standard limit. It has been run in the test harness only, not yet on a node.
+
+What differs from BN254:
+
+- **Two-word field arithmetic** (`groth/bls12_381/fp.py`). The field prime has 381 bits, so an element is two 256-bit words, and a multiplication costs about seven times as much (97 k mWU against 13 k).
+- **Its own pairing check** (`groth/bls12_381/pairing.py`): 68 loop steps instead of 88, and the G2 membership check of the proof's B comes from the loop itself.
+- **Padding.** The program costs more than its own bytes pay for, so the witness is padded with zeros, as for fflonk with Keccak. `witness` measures how much by running the program, which takes several minutes.
+- **Circuits.** circomlib's `Num2Bits_strict` is written for BN254's 254 bits, so the Merkle binding has its own file, `circuits/public_merkle_bls12381.circom`, with a strict 255-bit decomposition. The toy circuit is `circuits/multiplier_bls12381.circom`.
+- **Powers of tau.** No file is recorded for this curve. `tools/demo.py setup --curve bls12381` needs `PTAU` and `PTAU_BLAKE2B`, and refuses a file that is too small for the circuit or of another curve. A file made locally with `snarkjs powersoftau new bls12381 ...` is for tests only: whoever made it can prove false statements. The key in `examples/multiplier_bls12381` comes from such a file.
+
+Not supported on BLS12-381: Noir circuits. [docs/bls12_381_optimizations.md](docs/bls12_381_optimizations.md) records where the cost goes, what brought it down from 209 M mWU, and what is left.
+
+### fflonk on BLS12-381
+
+The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with the SHA-256 transcript only. Its spend weighs about 372 kWU, under the 400 kWU standard limit by 7%.
+
+| | BLS12-381 | BN254 (SHA-256) |
+|---|---|---|
+| cost, toy circuit, before padding | 359.5 M mWU | 104.0 M mWU |
+| of which the MSM, the pairing check, the opening | 251.6 M, 99.7 M, 7.3 M | 73.4 M, 23.8 M, 6.0 M |
+| cost with padding | 371.4 M mWU (373 blocks, 191 kB) | none needed |
+| pruned program, witness without padding | 132 kB, 48 kB | 75 kB, 36 kB |
+
+- **snarkjs's fflonk does not work on this curve.** Its setup writes two constants of BN254's scalar field into every key, and its prover then fails. `tools/snarkjs_bls12381.mjs` runs a patched copy of snarkjs 0.7.6 that computes them in the curve's field (`setup`, `prove`, `verify`, with `--transcript sha256`). `tools/fflonk_snarkjs.py` reads the curve from the key and refuses a key with the wrong constants. `tools/demo.py setup --curve bls12381 --protocol fflonk --transcript sha256` and `prove` run all of it for the toy circuit.
+- **The pairing check is the Groth16 one with both points of G2 fixed** (`PairingCheck(..., fixed_b=...)`): the lines of [1]₂ and [x]₂ are constants of the program.
+- It has been run in the test harness only.
+
+```sh
+python3 tests/test_bls_fp.py         # the field arithmetic
+python3 tests/test_bls_groth16.py    # the whole Groth16 verifier, about 8 minutes
+python3 tests/test_bls_msm.py        # the G1 multi-scalar multiplication
+python3 tests/test_bls_fflonk.py     # the whole fflonk verifier, about 6 minutes
+python3 tests/test_bls_example.py    # the circom example through tools/groth16_snarkjs.py, about 15 minutes
+```
 
 ## Requirements
 
@@ -160,13 +208,14 @@ A circuit that follows none of these conventions needs `--unbound`. Each of its 
 |---|---|
 | `groth/core/` | what both verifiers use: `bn254.py` (the plain-Python reference), `sym.py` and `dsl.py` (the two backends and the Simplicity text), `fp.py` (F_p and F_r), `poly.py`, `curve.py`, `pairing.py` and `pairing_fixed.py` (the pairing check, and the one for two fixed G2 points), `msm.py`, `frprog.py` (F_r straight-line code), `keccak.py`, `snarkjs.py` (snarkjs's files), `binding.py` (the transaction bindings), `budget.py` |
 | `groth/groth16/` | the Groth16 verifier |
+| `groth/bls12_381/` | the Groth16 verifier on BLS12-381: `ref.py` (the plain-Python reference), `fp.py` (two-word field arithmetic), `poly.py`, `pairing.py`, `verifier.py`, `snarkjs.py`; and the fflonk verifier on BLS12-381: `fr.py` (the scalar field), `msm.py`, `fflonk.py` |
 | `groth/fflonk/` | the fflonk verifier, and `reference.py`, a port of snarkjs's fflonk verifier |
-| `circuits/` | `public_merkle.circom` (the Merkle binding), the toy `multiplier.circom`, `multiplier_fflonk.circom` for fflonk, and `noir/multiplier`, the toy statement in Noir |
-| `tools/` | `groth16_snarkjs.py` and `fflonk_snarkjs.py` (from a snarkjs key and proof to the program and its witness), `noir_r1cs.py` (a Noir circuit as R1CS), `snarkjs_sha256.mjs` (fflonk proofs with a SHA-256 transcript), `demo.py` (the toy circuits end to end), `regtest.sh` (the toy circuits on a regtest node) and `liquid.py` (spending a verifier on Liquid, Liquid testnet or regtest) |
+| `circuits/` | `public_merkle.circom` (the Merkle binding), the toy `multiplier.circom`, `multiplier_fflonk.circom` for fflonk, their BLS12-381 versions `public_merkle_bls12381.circom` and `multiplier_bls12381.circom`, and `noir/multiplier`, the toy statement in Noir |
+| `tools/` | `groth16_snarkjs.py` and `fflonk_snarkjs.py` (from a snarkjs key and proof to the program and its witness), `noir_r1cs.py` (a Noir circuit as R1CS), `snarkjs_sha256.mjs` (fflonk proofs with a SHA-256 transcript), `snarkjs_bls12381.mjs` (fflonk setup and proofs on BLS12-381), `demo.py` (the toy circuits end to end), `regtest.sh` (the toy circuits on a regtest node) and `liquid.py` (spending a verifier on Liquid, Liquid testnet or regtest) |
 | `tools/harness/` | Rust: `hand` runs generated programs for the tests, `costs` and `sizes` profile them, `deploy` builds addresses and transactions |
 | `tests/` | one test per layer, plus `test_bn254_ref.py` against py_ecc |
 | `examples/` | generated programs and the test fixtures ([examples/README.md](examples/README.md)) |
-| `docs/` | `groth16.md`, `fflonk.md` and `noir.md` (how each part works), `benchmarks.md` |
+| `docs/` | `groth16.md`, `fflonk.md` and `noir.md` (how each part works), `benchmarks.md`, `bls12_381_optimizations.md` |
 | `ci/`, `.github/` | CI, and the hash-pinned Python requirements it installs |
 
 ## Development

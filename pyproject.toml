@@ -1,7 +1,7 @@
 [project]
 name = "simple-groth16"
 version = "0.1.0"
-description = "Simplicity verifiers of Groth16 and fflonk proofs on BN254, generated from snarkjs keys"
+description = "Simplicity verifiers of Groth16 and fflonk proofs on BN254 and BLS12-381, generated from snarkjs keys"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -15,7 +15,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["groth", "groth.core", "groth.groth16", "groth.fflonk"]
+packages = ["groth", "groth.core", "groth.groth16", "groth.fflonk", "groth.bls12_381"]
 
 [tool.ruff]
 line-length = 120

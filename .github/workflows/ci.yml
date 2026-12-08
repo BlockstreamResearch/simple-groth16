@@ -16,11 +16,12 @@ jobs:
   layers:
     name: test_${{ matrix.layer }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # the BLS12-381 programs cost several times the BN254 ones, and hand runs each of them several times
+    timeout-minutes: ${{ startsWith(matrix.layer, 'bls_') && 120 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        layer: [fp, poly, curve, pairing, pairing_fixed, g2_check, binding, groth16, inputs2, inputs, invariants, tools, liquid, keccak, msm, fflonk_keccak, fflonk_sha256, noir]
+        layer: [fp, poly, curve, pairing, pairing_fixed, g2_check, binding, groth16, inputs2, inputs, invariants, tools, liquid, keccak, msm, fflonk_keccak, fflonk_sha256, noir, bls_fp, bls_msm, bls_groth16, bls_fflonk, bls_example]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

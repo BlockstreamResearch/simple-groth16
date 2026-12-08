@@ -38,12 +38,13 @@ def crt_of(v: int) -> tuple[int, int]:
 
 
 class Field:
-    """The constants of the arithmetic modulo an odd prime q below 2^254: BN254's base field p (FP), or its
-    scalar field r (FR, for the fflonk verifier).  The method is the same for both; only the constants
-    differ."""
+    """The constants of the arithmetic modulo an odd prime q below 2^255: BN254's base field p (FP), or its
+    scalar field r (FR, for the fflonk verifier), both of 254 bits; BLS12-381's scalar field has 255
+    (bls12_381/fr.py).  The method is the same for all; only the constants differ, and with them how many
+    products a reduction can take: every operation checks its bound when the program is generated."""
 
     def __init__(self, q: int) -> None:
-        ensure(q % 2 == 1 and q < 2**254, 'an odd prime below 2^254')
+        ensure(q % 2 == 1 and q < 2**255, 'an odd prime below 2^255')
         self.P = q
         self.R_MOD_P = R % q
         self.R_INV = pow(R, -1, q)

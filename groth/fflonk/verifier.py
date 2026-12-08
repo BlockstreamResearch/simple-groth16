@@ -64,10 +64,11 @@ LAM = M.GLV_LAMBDA
 
 # ---------------------------------------------------------------------------------------------------
 # The opening, over an abstract field (frprog.FrInts on integers, frprog.FrDag for the program)
-def opening(X: Any, vk: dict[str, Any], ev: dict[str, Any], pub: Sequence[Any], ch: dict[str, Any]) -> dict[str, Any]:
+def opening(
+    X: Any, vk: dict[str, Any], ev: dict[str, Any], pub: Sequence[Any], ch: dict[str, Any], r: int = R
+) -> dict[str, Any]:
     """q1, q2, e = r0 + q1 r1 + q2 r2, num0 = y^8 - xi (snarkjs's `temp`), and y, from the evaluations,
-    the public inputs and the challenges."""
-    r = R
+    the public inputs and the challenges.  r: the scalar field's prime (BN254's by default)."""
     w, w3, w4, w8, wr = (vk[k] for k in ('w', 'w3', 'w4', 'w8', 'wr'))
     n = 1 << vk['power']
     beta, gamma, s, alpha, y = (ch[k] for k in CHALLENGES)
@@ -169,12 +170,13 @@ def opening(X: Any, vk: dict[str, Any], ev: dict[str, Any], pub: Sequence[Any], 
     return {'q1': q1, 'q2': q2, 'num0': num0, 'y': y, 'e': e}
 
 
-def scalar_checks(X: Any, o: dict[str, Any], cols: Sequence[Any], v: Any) -> None:
-    """The column words against the scalars: k = n1 + lambda n2 with n = 2 C - (2^128 - 1); and v = -e."""
+def scalar_checks(X: Any, o: dict[str, Any], cols: Sequence[Any], v: Any, r: int = R, lam: int = LAM) -> None:
+    """The column words against the scalars: k = n1 + lambda n2 with n = 2 C - (2^128 - 1); and v = -e.
+    r, lam: the scalar field's prime and the GLV eigenvalue (BN254's by default)."""
     ks = [o['q1'], o['q2'], X.mulc(o['num0'], -1), o['y']]
-    c0 = (2**M.HALF_BITS - 1) * (1 + LAM) % R
+    c0 = (2**M.HALF_BITS - 1) * (1 + lam) % r
     for i, k in enumerate(ks):
-        X.check_zero(f'glv {VAR_POINTS[i]}', [(k, 1), (cols[2 * i], -2), (cols[2 * i + 1], -2 * LAM % R)], c0)
+        X.check_zero(f'glv {VAR_POINTS[i]}', [(k, 1), (cols[2 * i], -2), (cols[2 * i + 1], -2 * lam % r)], c0)
     X.check_zero('fixed scalar', [(o['e'], 1), (v, 1)])
 
 

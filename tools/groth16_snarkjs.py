@@ -40,15 +40,27 @@ verifier pays for every 8 bits of the signal, so a shorter one is lighter: 47.6 
 which is ample; two transactions with one signal take 2^(N/2), 2^100 for 200 bits where 253 give 2^126.
 That second number matters when someone other than the prover has a say in the transaction or in the
 values behind the root.  Below 184 bits a one-input verifier would cost more than its bytes pay for.
+
+A key of BLS12-381 (snarkjs writes "curve": "bls12381"; circom -p bls12381) gets the BLS12-381 verifier
+(groth/bls12_381), with the same options.  It costs several times what its bytes pay for, so `witness`
+pads the witness with blocks of zeros: it runs the program once in hand (HAND, default
+tools/harness/target/release/hand) to learn the pruned program's size and pads just enough; --pad N sets
+the number of blocks instead.
 """
 
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from groth.bls12_381 import fp as bls_fp
+from groth.bls12_381 import ref as bls_ref
+from groth.bls12_381 import snarkjs as bls_snarkjs
+from groth.bls12_381 import verifier as bls_verifier
 from groth.core import binding, snarkjs
 from groth.core import bn254 as B
 from groth.core import fp as F
@@ -56,6 +68,42 @@ from groth.core import pairing as PC
 from groth.core.dsl import CheckFailed
 from groth.core.sym import Num
 from groth.groth16 import Groth16, fix_inputs
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HAND = os.environ.get('HAND', os.path.join(ROOT, 'tools', 'harness', 'target', 'release', 'hand'))
+
+
+class BN254:
+    """The modules of the BN254 verifier (snarkjs: bn128)."""
+
+    name, R, parser, padded = 'BN254', B.R, snarkjs, False
+    verify, fix_inputs = staticmethod(B.groth16_verify), staticmethod(fix_inputs)
+
+    @staticmethod
+    def compile(vk, depth, by_input, bits, measure=False):
+        return Groth16.compile(vk, depth, sighash_input=by_input, signal_bits=bits)
+
+    @staticmethod
+    def numeric(vk, depth, by_input, bits):
+        return Groth16(F.Fp(Num()), vk, b=PC.bounds(), depth=depth, sighash_input=by_input, signal_bits=bits)
+
+
+class BLS12381:
+    """The modules of the BLS12-381 verifier (snarkjs: bls12381).  Its witness carries padding."""
+
+    name, R, parser, padded = 'BLS12-381', bls_ref.R, bls_snarkjs, True
+    verify, fix_inputs = staticmethod(bls_ref.groth16_verify), staticmethod(bls_verifier.fix_inputs)
+
+    @staticmethod
+    def compile(vk, depth, by_input, bits, measure=False):
+        return bls_verifier.Groth16.compile(vk, depth, sighash_input=by_input, signal_bits=bits, measure=measure)
+
+    @staticmethod
+    def numeric(vk, depth, by_input, bits):
+        return bls_verifier.Groth16(bls_fp.Fp(Num()), vk, depth=depth, sighash_input=by_input, signal_bits=bits)
+
+
+CV = BN254  # the curve of the key at hand (main sets it)
 
 
 def need(ok, msg):
@@ -65,7 +113,7 @@ def need(ok, msg):
 
 
 def refusing(f, path):
-    """f(the JSON at path), with a failed check (groth/core/snarkjs.py) as a refusal."""
+    """f(the JSON at path), with a failed check (the curve's snarkjs.py) as a refusal."""
     try:
         return f(snarkjs.load(path))
     except CheckFailed as e:
@@ -78,15 +126,15 @@ def load_json(path):
 
 
 def load_vk(path):
-    return refusing(snarkjs.groth16_key, path)
+    return refusing(CV.parser.groth16_key, path)
 
 
 def load_proof(path):
-    return refusing(snarkjs.groth16_proof, path)
+    return refusing(CV.parser.groth16_proof, path)
 
 
 def load_public(path):
-    return refusing(snarkjs.public_signals, path)
+    return refusing(CV.parser.public_signals, path)
 
 
 def load_leaves(path):
@@ -94,7 +142,7 @@ def load_leaves(path):
     sighash = bytes.fromhex(j['sighash'])
     need(len(sighash) == 32, 'the sighash is 32 bytes (64 hex digits)')
     values = [int(v) for v in j['values']]
-    need(all(0 <= v < B.R for v in values), 'a value is not below r')
+    need(all(0 <= v < CV.R for v in values), 'a value is not below r')
     return sighash, values
 
 
@@ -109,7 +157,7 @@ def parse_fix(items, n):
             k = None
         need(eq == '=' and k is not None, f'--fix {item}: give K=VALUE, a public signal (from 0) and its value')
         need(0 <= k < n, f'--fix {item}: the key has public signals 0 to {n - 1}')
-        need(0 <= v < B.R, f'--fix {item}: the value is not below r')
+        need(0 <= v < CV.R, f'--fix {item}: the value is not below r')
         need(k not in fixed, f'--fix {item}: signal {k} is fixed twice')
         fixed[k] = v
     return fixed
@@ -152,14 +200,21 @@ def main(argv=None):
         metavar='N',
         help='the bound signal is the low N bits of the root or sighash: 184 to 248 in bytes (default: 253)',
     )
+    ap.add_argument('--pad', type=int, help='BLS12-381: blocks of padding (default: as many as the budget needs)')
     a = ap.parse_args(argv)
+    global CV
+    try:
+        CV = BLS12381 if bls_snarkjs.is_bls(load_json(a.files[0])) else BN254
+    except (OSError, ValueError) as e:
+        sys.exit(f'groth16_snarkjs.py: {a.files[0]}: {e}')
+    need(a.pad is None or CV.padded, '--pad is for a BLS12-381 key: the BN254 verifier needs no padding')
     key = load_vk(a.files[0])  # the key as snarkjs wrote it, which the proof is checked against
     by_input = a.sighash_input
     fixed = parse_fix(a.fix, len(key['ic']) - 1)
     need(not (by_input and 0 in fixed), '--fix: with --sighash-input, signal 0 is the sighash')
     need(not fixed or len(fixed) < len(key['ic']) - 1, '--fix: at least one public signal stays a verifier input')
     try:
-        vk = fix_inputs(key, fixed)  # the key the program is compiled for
+        vk = CV.fix_inputs(key, fixed)  # the key the program is compiled for
     except CheckFailed as e:
         sys.exit(f'groth16_snarkjs.py: --fix: {e}')
     n = len(vk['ic']) - 1
@@ -184,9 +239,11 @@ def main(argv=None):
     t0 = time.time()
     os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
     if a.command == 'program':
-        text, g, cost = Groth16.compile(vk, depth, sighash_input=by_input, signal_bits=bits)
+        text, g, cost = CV.compile(vk, depth, by_input, bits)
         with open(a.out + '.simpl', 'w') as f:
             f.write(text)
+        cost_text = f'cost {g.cost(cost, 0):,} mWU before padding' if CV.padded else f'cost bound {cost:,} mWU'
+        curve = f'{CV.name}, ' if CV.padded else ''
         short = '' if bits == binding.SIGNAL_BITS else f', a signal of {bits} bits'
         if by_input:
             bound = f'bound to the transaction (the first public signal is the sighash{short})'
@@ -196,18 +253,18 @@ def main(argv=None):
             bound = 'NOT bound to the transaction (--unbound)'
         const = f' ({len(fixed)} more fixed in the key)' if fixed else ''
         print(
-            f'wrote {a.out}.simpl: {n} public input{"s" if n > 1 else ""}{const}, {bound}, '
-            f'cost bound {cost:,} mWU ({time.time() - t0:.0f}s)'
+            f'wrote {a.out}.simpl: {curve}{n} public input{"s" if n > 1 else ""}{const}, {bound}, '
+            f'{cost_text} ({time.time() - t0:.0f}s)'
         )
         return
     need(len(a.files) == 3, 'witness needs verification_key.json proof.json public.json')
     proof, inputs = load_proof(a.files[1]), load_public(a.files[2])
     need(len(inputs) == len(key['ic']) - 1, f'public.json has {len(inputs)} signals, the key {len(key["ic"]) - 1}')
-    need(B.groth16_verify(key, proof, inputs), 'the proof does not verify')
+    need(CV.verify(key, proof, inputs), 'the proof does not verify')
     for k, v in sorted(fixed.items()):
         need(inputs[k] == v, f'public signal {k} is {inputs[k]}, and the program fixes it to {v}')
     inputs = [x for k, x in enumerate(inputs) if k not in fixed]  # the verifier's inputs
-    g = Groth16(F.Fp(Num()), vk, b=PC.bounds(), depth=depth, sighash_input=by_input, signal_bits=bits)
+    g = CV.numeric(vk, depth, by_input, bits)
     width = '' if bits == binding.SIGNAL_BITS else f' cut to {bits} bits (--signal-bits)'
     if by_input:
         need(
@@ -223,9 +280,49 @@ def main(argv=None):
         wit = g.witness(proof, inputs)
     need(wit is not None, 'no witness for this proof')
     g.verify(g.num_input(wit))
+    if not CV.padded:
+        with open(a.out + '.w0.json', 'w') as f:
+            json.dump(g.witness_value(wit), f)
+        print(f'wrote {a.out}.w0.json: the proof verifies ({time.time() - t0:.0f}s)')
+        return
+    # BLS12-381: the witness is padded until the input's budget covers the cost
+    _, gs, estimate = CV.compile(vk, depth, by_input, bits)
+    pad = a.pad
+    if pad is None:
+        pad = measured_pad(vk, bits, gs, estimate, wit)
+    try:
+        value = gs.witness_value(wit, pad)  # before the file is opened, so a bad --pad leaves it as it was
+    except CheckFailed as e:
+        sys.exit(f'groth16_snarkjs.py: {e}')
     with open(a.out + '.w0.json', 'w') as f:
-        json.dump(g.witness_value(wit), f)
-    print(f'wrote {a.out}.w0.json: the proof verifies ({time.time() - t0:.0f}s)')
+        json.dump(value, f)
+    print(
+        f'wrote {a.out}.w0.json: the proof verifies; {pad} blocks of padding, cost {gs.cost(estimate, pad):,} mWU '
+        f'({time.time() - t0:.0f}s)'
+    )
+
+
+def measured_pad(vk, bits, gs, estimate, wit):
+    """The blocks of padding the budget needs.  The program is run once in hand to learn its pruned size.
+    hand's dummy environment has another sighash, so the program measured is the one without a binding:
+    smaller than the one spent, so the budget it predicts is a lower bound."""
+    need(os.path.exists(HAND), f'{HAND} not found: build tools/harness (make harness), set HAND, or give --pad')
+    text, gm, _ = CV.compile(vk, 0, False, bits, measure=True)
+    with tempfile.TemporaryDirectory() as d:
+        prog, wfile = os.path.join(d, 'p.simpl'), os.path.join(d, 'p.w0.json')
+        with open(prog, 'w') as f:
+            f.write(text)
+        with open(wfile, 'w') as f:
+            json.dump(gm.witness_value(wit, 0), f)
+        out = subprocess.run([HAND, prog, wfile], capture_output=True, text=True, check=True).stdout
+    r = json.loads(next(line for line in out.splitlines() if line.startswith('{')))
+    need(r.get('ok'), f'the program rejects the witness: {r}')
+    try:
+        pad = gs.pad_for(estimate, r['program_bytes'], r['witness_bytes'])
+    except CheckFailed as e:
+        sys.exit(f'groth16_snarkjs.py: {e}')
+    print(f'pruned program {r["program_bytes"]:,} B, witness {r["witness_bytes"]:,} B without padding')
+    return pad
 
 
 if __name__ == '__main__':

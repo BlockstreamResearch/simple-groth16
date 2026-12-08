@@ -1,0 +1,188 @@
+# BLS12-381: where the cost goes and how to cut it
+
+The BLS12-381 Groth16 verifier (`groth/bls12_381/`) costs 157.1 M mWU for one public input before padding, 3.3 times the BN254 verifier (47.7 M). Its first version cost 209.4 M. This document records what brought it down, what could still be done, and what was considered and rejected.
+
+## Result so far
+
+| | first version | now |
+|---|---:|---:|
+| cost before padding | 209,391,157 mWU | 157,147,022 mWU |
+| padding | 250 blocks (128 kB) | 134 blocks (68.6 kB) |
+| cost with padding | 217,312,757 mWU | 161,393,086 mWU |
+| the input's weight | about 217.6 kWU | about 161.8 kWU |
+| one multiplication | 118,024 mWU | 96,561 mWU |
+| one sum of two elements | 18,305 mWU | 5,030 mWU |
+| one difference | 25,414 mWU | 11,193 mWU |
+
+Each change, in the order it was made:
+
+| change | cost after it |
+|---|---:|
+| the first version | 209.4 M |
+| fold the low word, and add small words directly (items 1 and 2) | 172.7 M |
+| one reduction less per step: λ x − y joins the products that use it (item 9) | 166.0 M |
+| column 2 copied once in the reduction (item 5), no fold where it is not needed (item 10) | 158.0 M |
+| a subtracted term becomes a product with a negated operand (item 11) | 157.1 M |
+
+All of it is checked by `tests/test_bls_fp.py` (every operation against the numeric model, cost equal to the prediction) and `tests/test_bls_groth16.py` (the whole verifier in the harness, with its rejections and the padded run).
+
+## Where the cost went
+
+The numbers of this section are those of the first version; they are what the choices below were made from.
+
+The verifier does far fewer field operations than the BN254 one, but each costs several times as much, because an element of the 381-bit field takes two 256-bit words (`groth/bls12_381/fp.py`).
+
+One run of the verifier, counted in the numeric model:
+
+| operation | count | cost each | total |
+|---|---:|---:|---:|
+| reductions (one per sum of products) | 1,104 | about 80–90 k mWU | about 95 M |
+| terms (one product of two elements) | 1,929 | about 40 k mWU | about 77 M |
+| sums without a product (`lin`) | 539 | about 18 k mWU | about 10 M |
+| the rest: hashes, state passing, range checks, witness | | | about 27 M |
+
+Two facts about the cost model decide which optimizations are worth anything:
+
+- **A jet operation costs about 2.6 k mWU, whatever it is.** The jet itself is 500–800 mWU; the rest is building its 512-bit argument and the frame that holds it. So an addition costs as much as a multiplication, and the count of jet operations is what matters. Karatsuba-style tricks, which trade a product for several additions, lose.
+- **The loop is 93% of the cost**, and its 68 steps are alike: about 16 reductions and 28 terms each.
+
+## Field arithmetic
+
+These change `fp.py` and apply to every operation.
+
+### 1. Fold the top bits of the low word (drop the fourth column): done
+
+**Saved, with item 2: 36.7 M mWU (17.5%).** The largest single item.
+
+A product of two low words X0 Y0 can be as large as ρ², just above the range ρ n that the two jet families hold exactly. The first version cut the second operand's low word into two 128-bit halves and kept column 0 as two sums (c0 and h). That cost one extra word product per term (two jet multiplications and two additions) and 11 of the reduction's 34 operations.
+
+Now every low word stays below about 2^253. After a reduction, take the top four bits t of Z0 and replace t 2^252 by a precomputed pair (A_t, B_t) with A_t + B_t ρ ≡ t 2^252 (mod q): the low word becomes (Z0 mod 2^252) + A_t and the high word Z1 + B_t. The pairs are short vectors of a two-dimensional lattice of determinant q; the generator finds all 15 with A_t < 2^250 and B_t < 2^131 (`Field._fold_table`). The fold is a 16-way selection and two additions, 12.8 k mWU per reduction.
+
+Then X0 Y0 < 2^506 for any two folded values, sums of dozens of terms fit, and the h column goes away: 8 jet multiplications per term instead of 10, and 23 operations per reduction instead of 34.
+
+How it is built:
+
+- A zero check takes the reduction's output without the fold (`dot(..., fold=False)`); the generator refuses a folded value there.
+- High words grow to about 2^132, so the column c2 needs both lanes (see item 6).
+- Witness elements and constants have full 256-bit low words. The generator cuts the low word of as few terms as the bounds need, the largest products first. A full word times a folded one fits without a cut; only the on-curve checks of the setup, which multiply witness words, still use it.
+- The pairing check states its bounds word by word (`pairing.folded`), no longer as multiples of q.
+
+### 2. Cheap sums once low words are small: done
+
+A sum of two elements cost 18.3 k mWU, because the low words can wrap modulo ρ and the carry has to be recovered through the second lane (about 8 operations). With low words below 2^252, the sum of a few of them cannot wrap: a sum is one addition per word, 2 operations. A difference adds a constant K = j q whose two words each exceed the bounds of the subtracted value's; the generator takes the first j whose low word is below twice that bound (`Fp._offset`).
+
+The generator tracks a bound for each word and falls back to the full sum when a low word could reach ρ.
+
+### 3. Small integer coefficients on a term: dropped
+
+The step computes 2 λ y and 3 x² with a sum as an operand, which item 2 made cheap (5 k mWU). What is left are the products with the constants −1 and −2 that subtract a state value. They cannot become values added after the reduction: the reduction does not act on those, so the bound of the state would grow at every step and never close over the loop.
+
+### 4. Squares: open
+
+**Saving: under 1%.** `fe_square` and `scalar_square` are cheaper than the multiplications and take a 256-bit argument, and X0 X1 is needed once, not twice. Only three squares per step, so the gain is small. Worth doing only because it is simple.
+
+### 5. Fewer copies in the reduction: done
+
+**Saved: 3.3 k mWU per reduction, about 3.5 M mWU.**
+
+The reduction ran in five nested environments, and each stage copied the columns it had not used yet. The first two columns are now reduced in an environment of their own, and column 2 and the value added at the end are copied once, next to the result. The number of jet operations is unchanged (23); what is left of the plumbing is the argument of each jet.
+
+### 6. One lane for column c2 (does not combine with item 1)
+
+With high words below 2^127, X1 Y1 is below n, and the second lane's word equals the first: one jet multiplication less per term (about 5%). Item 1 raises the high words to 2^132, which rules this out. Item 1 saved three times as much.
+
+### 7. Half reductions: open, not recommended
+
+A reduction that divides by ρ once instead of twice is 10 operations shorter, and its output (about 2^506) can still be one operand of a product with a reduced value. N² then N² · L in the step fits this shape. It would cut about 3% but needs the generator to track which power of ρ each value carries, across sums as well. The risk of a wrong factor is high for the gain.
+
+## The pairing check
+
+### 8. A one-word random combiner: open
+
+**Saving: about 1.2 M mWU (under 1%).**
+
+Each step multiplies two running sums by r², the challenge that combines the relations. Any fixed bijection of a random value serves, so r² can be a raw 128-bit word instead of a field element: the term is 2 word products instead of 4. The soundness error becomes about (number of relations) / 2^128, and the prover's combination of the relations has to change with it.
+
+### 9. One reduction less per step: done
+
+**Saved: 6.7 M mWU (4%).**
+
+The step computed m = λ x − y, then λ · (−x_P z²) + m and −λ x' + m: three reductions. The two uses are now λ (x − x_P z²) − y and λ (x − x') − y, each one reduction with a cheap sum as an operand.
+
+### 10. No fold where it is not needed: done
+
+**Saved: about 4.5 M mWU.**
+
+A full low word times a folded one fits. So a value whose every later product is with a folded value keeps the output of its reduction: N² and D² (multiplied by the line values), the two running sums of the relations (multiplied by r²), and N and D at a committing step. That is 4 to 6 folds less per step.
+
+### 11. Negated operands instead of subtracted terms: done
+
+**Saved: 0.9 M mWU.**
+
+A subtracted term negates three columns in both lanes and adds a constant to each, 18.5 k mWU. Negating one operand first is a cheap difference, 6.8 k: −3 x² is x times −(x + x + x), and −D (a + z) is D times −(a + z).
+
+### 12. The public input's windows: open
+
+The public input costs about 14 M mWU (9%): for each of its 31 windows, a table constant evaluated at z (263 k mWU) and two products. Wider windows mean fewer of them and larger tables in the program text; the BN254 verifier has the same structure. Not explored.
+
+### 13. What is already specific to BLS12-381
+
+Listed so that nobody looks for them again:
+
+- The loop is 63 doublings and 5 additions (the parameter x has 64 bits and weight 6), against 88 steps on BN254, and it has no Frobenius additions at the end.
+- The G2 membership of B costs almost nothing: the loop already computes [|x|] B, and the check is that it equals −ψ(B).
+- A and C need no subgroup check: the pairing of a point of E(F_p) depends only on its part of order r.
+- The residue witness satisfies f = c'^(p + |x|) with no root of unity to correct for.
+- The degree cap of the commitments (171) was scanned: the cost is flat between 130 and 400.
+
+## fflonk
+
+The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 359.5 M mWU on the toy circuit with three public inputs, 3.5 times the BN254 one (104.0 M). With the 373 blocks of padding its budget needs it costs 371.4 M mWU and the input weighs about 372 kWU, 7% under the 400 kWU standard limit. Its first version cost 404.8 M and did not fit (about 420 kWU).
+
+| part | first version | now | on BN254 |
+|---|---:|---:|---:|
+| MSM (four proof points with GLV, the generator with fixed tables) | 254.3 M | 251.6 M | 73.4 M |
+| pairing check | 142.3 M | 99.7 M | 23.8 M |
+| opening in F_r | 7.3 M | 7.3 M | 6.0 M |
+| ranges, transcript, binding | 0.9 M | 0.9 M | 0.9 M |
+| **before padding** | **404.8 M** | **359.5 M** | **104.0 M** |
+
+All of it is checked by `tests/test_bls_fflonk.py`: a snarkjs proof accepted at the predicted cost, the padded run within its budget, and 15 changed witnesses rejected.
+
+### The pairing check with both points of G2 fixed: done
+
+**Saved: 42.6 M mWU.** fflonk pairs its two points of G1 with [1]₂ and the key's [x]₂. The first version used the Groth16 check as it was, with B = [1]₂ given in the witness and compared with the constant. Now `PairingCheck` takes `fixed_b`: B's line at each step is a constant like δ's, made the same way from x_P z² and x_P z² ζ. What goes away:
+
+- the slope's relation, the slope at ζ and the next point's x and y: four reductions of each step. A step that commits nothing costs 0.98 M mWU instead of 1.58 M, one that commits 1.53 M instead of 2.08 M;
+- every even relation, hence the even sum, its two closing values and the two relations of the G2 check;
+- B and the slopes in the witness (9 kB), and the leaf of a step that commits nothing.
+
+The schedule of committed steps is the Groth16 one. The degrees are lower with B fixed, but a step still fits two uncommitted doublings after a commit and not three, so it does not change below a degree cap of about 200.
+
+### One hint for two table entries: done
+
+**Saved: 2.3 M mWU.** An addition of the MSM takes one hint, the inverse d of x_Q − x_T: the program checks d (x_Q − x_T) = 1 and computes the slope, four reductions. (A doubling takes the slope and is three.) The two table entries E + Q and E − Q have the same d, so one function makes both from one hint. Without it two witness nodes held the same value, which the encoding of a program does not allow.
+
+### What is left
+
+The MSM is 70% of the cost: 127 doublings (435 k mWU each) and 256 additions (553 k), two per step, plus the tables and the 32 additions of the fixed base.
+
+- **−e G₁ as a factor of GT: about 6 M, open.** The fixed-base product costs 21 M; as a public input of the pairing check (e(G₁, [1]₂) to the power −e, selected by windows) it would cost about 15 M.
+- **A doubling merged with an addition (2T + Q as (T + Q) + T): about 10 M, open.** It needs the same seven reductions but two products less, and one function call less per step.
+- **A longer schedule: about 2 M, open.** With a degree cap near 200 a commit could come every fourth doubling; Q grows by two chunks.
+- Fewer additions per step need larger tables, which cost more than they save (one group of 8 columns: 127 pairs of entries against 128 additions saved).
+
+The opening costs little more than on BN254 although r has 255 bits: a reduction modulo r takes one product of two values where BN254's takes a dozen, so longer sums are reduced in parts (`fr.py`).
+
+## Considered and rejected
+
+- **Karatsuba for column c1.** Saves one product and adds three additions, which cost the same.
+- **Limbs in a binary radix** (for example four limbs of 96 bits, with exact products and no second lane). 16 products and four Montgomery steps: about 66 jet operations per multiplication against 45 today.
+- **A radix of n instead of ρ.** One product X0 Y0 would fit, but a sum of two would not.
+- **A small evaluation point z.** A 128-bit z makes z and z² one-word operands, but the witness polynomials are in Montgomery form and the cheap terms need a reduction of their own; the total comes out higher.
+- **Lifting everything to the native field.** Write each relation as an identity of integer polynomials in the limbs, with the quotient by q and the carries in the witness, and check it at a random point modulo ρ. A native product is one jet, but the quotients and carries come to roughly 60,000 limbs, each hashed, range-checked and multiplied once: about 240 M mWU, more than the whole verifier today.
+- **Cheaper padding.** Padding costs 62 mWU per byte and earns 1,000; it is 7% of the total and falls with the cost it pays for.
+
+## What is left
+
+Items 4, 8 and 12 are open and small: about 1%, 1% and a few percent. The step functions are now 83 to 87% field arithmetic; the rest is passing the state and hashing the leaves. A further large gain would need fewer jet operations per multiplication (41 today: 8 products, 2 sums, 23 in the reduction, the fold), and no way to that is known.

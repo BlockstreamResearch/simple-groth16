@@ -31,14 +31,30 @@ G1Point = tuple[int, int]
 MODES = ('keccak', 'sha256')
 
 
+class Bn254:
+    """What the verifier takes from its curve; bls12_381/fflonk.py gives BLS12-381's."""
+
+    R = B.R
+    COORD_BYTES = 32  # a coordinate in the transcript
+    G1_GEN = B.G1_GEN
+    g1_on_curve = staticmethod(B.g1_on_curve)
+    g1_add = staticmethod(B.g1_add)
+    g1_mul = staticmethod(B.g1_mul)
+
+    @staticmethod
+    def pairing_ok(a1: G1Point, w2: G1Point, x2: Any) -> bool:
+        """e(-A1, [1]_2) e(W2, [x]_2) = 1"""
+        return B.multi_pairing([(B.g1_neg(a1), B.G2_GEN), (w2, x2)]).is_one()
+
+
 # ---------------------------------------------------------------------------------------------------
 # The transcript
-def point_bytes(pt: G1Point) -> bytes:
-    return pt[0].to_bytes(32, 'big') + pt[1].to_bytes(32, 'big')
+def point_bytes(pt: G1Point, n: int = 32) -> bytes:
+    return pt[0].to_bytes(n, 'big') + pt[1].to_bytes(n, 'big')
 
 
-def scalar_bytes(x: int) -> bytes:
-    return (x % R).to_bytes(32, 'big')
+def scalar_bytes(x: int, r: int = R) -> bytes:
+    return (x % r).to_bytes(32, 'big')
 
 
 def digest(mode: str, data: bytes) -> int:
@@ -48,59 +64,65 @@ def digest(mode: str, data: bytes) -> int:
     return int.from_bytes(h, 'big')
 
 
-def challenges(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int]) -> dict[str, Any]:
+def challenges(
+    mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int], cv: Any = Bn254
+) -> dict[str, Any]:
     """beta, gamma, xiSeed, alpha, y: each the digest of its transcript mod r; also the digests (h_*) and
     the bytes hashed (m_*)."""
     out: dict[str, Any] = {}
+    R = cv.R
+    pb = lambda pt: point_bytes(pt, cv.COORD_BYTES)
+    sb = lambda x: scalar_bytes(x, R)
 
     def ch(name: str, data: bytes) -> int:
         h = digest(mode, data)
         out['m_' + name], out['h_' + name], out[name] = data, h, h % R
         return h % R
 
-    beta = ch('beta', point_bytes(vk['C0']) + b''.join(scalar_bytes(x) for x in pub) + point_bytes(proof['C1']))
-    gamma = ch('gamma', scalar_bytes(beta))
-    xiseed = ch('xiSeed', scalar_bytes(gamma) + point_bytes(proof['C2']))
-    alpha = ch('alpha', scalar_bytes(xiseed) + b''.join(scalar_bytes(proof[k]) for k in EVALS))
-    ch('y', scalar_bytes(alpha) + point_bytes(proof['W1']))
+    beta = ch('beta', pb(vk['C0']) + b''.join(sb(x) for x in pub) + pb(proof['C1']))
+    gamma = ch('gamma', sb(beta))
+    xiseed = ch('xiSeed', sb(gamma) + pb(proof['C2']))
+    alpha = ch('alpha', sb(xiseed) + b''.join(sb(proof[k]) for k in EVALS))
+    ch('y', sb(alpha) + pb(proof['W1']))
     return out
 
 
 # ---------------------------------------------------------------------------------------------------
 # The verifier
-def inv(x: int) -> int:
-    assert x % R, 'inverse of 0'
-    return pow(x, -1, R)
+def inv(x: int, r: int = R) -> int:
+    assert x % r, 'inverse of 0'
+    return pow(x, -1, r)
 
 
-def lagrange_si(roots: Sequence[int], x: int, xi: int) -> list[int]:
+def lagrange_si(roots: Sequence[int], x: int, xi: int, R: int = R) -> list[int]:
     """computeLagrangeLiSi"""
     n = len(roots)
     num = (pow(x, n, R) - xi) % R
     den1 = n * pow(roots[0], n - 2, R) % R
-    return [num * inv(den1 * roots[((n - 1) * i) % n] * (x - roots[i])) % R for i in range(n)]
+    return [num * inv(den1 * roots[((n - 1) * i) % n] * (x - roots[i]), R) % R for i in range(n)]
 
 
-def lagrange_s2(roots: Sequence[Sequence[int]], value: int, xi0: int, xi1: int) -> list[int]:
+def lagrange_s2(roots: Sequence[Sequence[int]], value: int, xi0: int, xi1: int, R: int = R) -> list[int]:
     """computeLagrangeLiS2"""
     n = len(roots[0])
     num = (pow(value, 2 * n, R) - (xi0 + xi1) * pow(value, n, R) + xi0 * xi1) % R
     out = []
     for k, (a, b) in enumerate(((xi0, xi1), (xi1, xi0))):
         den1 = n * roots[k][0] * (a - b) % R
-        out += [num * inv(den1 * roots[k][(n - 1) * i % n] * (value - roots[k][i])) % R for i in range(n)]
+        out += [num * inv(den1 * roots[k][(n - 1) * i % n] * (value - roots[k][i]), R) % R for i in range(n)]
     return out
 
 
-def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int]) -> dict[str, Any]:
-    """Every value of snarkjs's fflonkVerify, and v['ok']."""
+def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int], cv: Any = Bn254) -> dict[str, Any]:
+    """Every value of snarkjs's fflonkVerify, and v['ok'].  cv: the curve (Bn254 by default)."""
     v: dict[str, Any] = {'ok': False}
     ev = proof
+    R = cv.R
     if len(pub) != vk['nPublic'] or not all(0 <= x < R for x in pub):
         return v
-    if not all(B.g1_on_curve(*proof[k]) for k in POINTS) or not B.g1_on_curve(*vk['C0']):
+    if not all(cv.g1_on_curve(*proof[k]) for k in POINTS) or not cv.g1_on_curve(*vk['C0']):
         return v
-    v.update(challenges(mode, vk, proof, pub))
+    v.update(challenges(mode, vk, proof, pub, cv))
     beta, gamma, xiseed, alpha, y = (v[k] for k in ('beta', 'gamma', 'xiSeed', 'alpha', 'y'))
     w8 = [pow(vk['w8'], i, R) for i in range(8)]
     w4 = [pow(vk['w4'], i, R) for i in range(4)]
@@ -118,22 +140,22 @@ def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[i
     n = 1 << vk['power']
     xin = pow(xi, n, R)
     zh = (xin - 1) % R
-    invzh = inv(zh)
+    invzh = inv(zh, R)
     # Lagrange evaluations L_1 .. L_max(1, nPublic) and PI(xi)
     lag, w = [], 1
     for _ in range(max(1, vk['nPublic'])):
-        lag.append(w * zh % R * inv(n * (xi - w)) % R)
+        lag.append(w * zh % R * inv(n * (xi - w), R) % R)
         w = w * vk['w'] % R
     pi = -sum(x * lag[i] for i, x in enumerate(pub)) % R
     # r0
-    li = lagrange_si(h0w8, y, xi)
+    li = lagrange_si(h0w8, y, xi, R)
     r0 = 0
     for i in range(8):
         h = h0w8[i]
         c0 = sum(ev[k] * pow(h, j, R) for j, k in enumerate(['ql', 'qr', 'qo', 'qm', 'qc', 's1', 's2', 's3']))
         r0 = (r0 + c0 * li[i]) % R
     # r1
-    li = lagrange_si(h1w4, y, xi)
+    li = lagrange_si(h1w4, y, xi, R)
     t0 = (
         ev['ql'] * ev['a'] + ev['qr'] * ev['b'] + ev['qm'] * ev['a'] * ev['b'] + ev['qo'] * ev['c'] + ev['qc'] + pi
     ) % R
@@ -144,7 +166,7 @@ def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[i
         c1 = (ev['a'] + h * ev['b'] + h * h * ev['c'] + h * h * h * t0) % R
         r1 = (r1 + c1 * li[i]) % R
     # r2
-    li = lagrange_s2([h2w3, h3w3], y, xi, xiw)
+    li = lagrange_s2([h2w3, h3w3], y, xi, xiw, R)
     t1 = (ev['z'] - 1) * lag[0] % R * invzh % R
     betaxi = beta * xi % R
     t21 = (ev['a'] + betaxi + gamma) * (ev['b'] + betaxi * vk['k1'] + gamma) * (ev['c'] + betaxi * vk['k2'] + gamma)
@@ -171,8 +193,8 @@ def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[i
     mul_h2 = 1
     for h in h2w3 + h3w3:
         mul_h2 = mul_h2 * (y - h) % R
-    q1 = alpha * mul_h0 % R * inv(mul_h1) % R
-    q2 = alpha * alpha % R * mul_h0 % R * inv(mul_h2) % R
+    q1 = alpha * mul_h0 % R * inv(mul_h1, R) % R
+    q2 = alpha * alpha % R * mul_h0 % R * inv(mul_h2, R) % R
     e = (r0 + q1 * r1 + q2 * r2) % R
     v.update(
         h0=h0,
@@ -204,9 +226,9 @@ def verify(mode: str, vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[i
     v['scalars'] = {'C1': q1, 'C2': q2, 'W1': (-mul_h0) % R, 'W2': y, 'G1': (-e) % R}
     a1 = vk['C0']
     for k, s in v['scalars'].items():
-        a1 = B.g1_add(a1, B.g1_mul(B.G1_GEN if k == 'G1' else proof[k], s))
+        a1 = cv.g1_add(a1, cv.g1_mul(cv.G1_GEN if k == 'G1' else proof[k], s))
     v['A1'] = a1
     if a1 is None:
         return v
-    v['ok'] = B.multi_pairing([(B.g1_neg(a1), B.G2_GEN), (proof['W2'], vk['X_2'])]).is_one()
+    v['ok'] = cv.pairing_ok(a1, proof['W2'], vk['X_2'])
     return v

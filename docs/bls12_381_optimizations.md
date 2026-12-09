@@ -137,9 +137,9 @@ The steps now carry D alone: D' = D² l_B l_C, times a_c + w at an addition and 
 
 A step without a commitment computes 9 reductions instead of 12 (1.58 M → 1.25 M mWU). A committed step saves less, since its value is now a dot product of 11 terms. The relations lose their parity, so Q has all its coefficients (152 instead of 80): the end costs 3.7 M more. The witness grows by 17 kB, which the padding it replaces pays for. The degree cap was scanned again: the cost is flat between 160 and 330.
 
-### 15. The fflonk MSM: open
+### 15. The fflonk MSM: done in part
 
-The fflonk verifier is now at about 385 kWU, 3.6% under the standard limit. Its MSM is 72% of its cost; see "What is left" under fflonk.
+The fflonk verifier is now at about 329 kWU, 18% under the standard limit (it was at 385 kWU after item 14). See "−e G₁ as a factor of GT" and "One function for a step of the MSM" under fflonk.
 
 ### 13. What is already specific to BLS12-381
 
@@ -154,17 +154,17 @@ Listed so that nobody looks for them again:
 
 ## fflonk
 
-The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 348.3 M mWU on the toy circuit with three public inputs, 3.3 times the BN254 one (104.0 M). With the 360 blocks of padding its budget needs it costs 359.8 M mWU and the input weighs about 385 kWU, 3.6% under the 400 kWU standard limit. (Before item 14 it took 420 blocks and weighed about 396 kWU.) Its first version cost 404.8 M and did not fit (about 420 kWU).
+The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 321.5 M mWU on the toy circuit with three public inputs, 3.1 times the BN254 one (104.0 M). With the 226 blocks of padding its budget needs it costs 328.7 M mWU and the input weighs about 329 kWU, 18% under the 400 kWU standard limit. (It took 420 blocks and weighed about 396 kWU before item 14, and 360 blocks, 385 kWU, after it.) Its first version cost 404.8 M and did not fit (about 420 kWU).
 
 | part | first version | now | on BN254 |
 |---|---:|---:|---:|
-| MSM (four proof points with GLV, the generator with fixed tables) | 254.3 M | 251.6 M | 73.4 M |
-| pairing check | 142.3 M | 88.5 M | 23.8 M |
+| MSM (four proof points with GLV; first version also the generator with fixed tables) | 254.3 M | 212.9 M | 73.4 M |
+| pairing check | 142.3 M | 100.4 M | 23.8 M |
 | opening in F_r | 7.3 M | 7.3 M | 6.0 M |
 | ranges, transcript, binding | 0.9 M | 0.9 M | 0.9 M |
-| **before padding** | **404.8 M** | **348.3 M** | **104.0 M** |
+| **before padding** | **404.8 M** | **321.5 M** | **104.0 M** |
 
-All of it is checked by `tests/test_bls_fflonk.py`: a snarkjs proof accepted at the predicted cost, the padded run within its budget, and 15 changed witnesses rejected.
+All of it is checked by `tests/test_bls_fflonk.py`: a snarkjs proof accepted at the predicted cost, the padded run within its budget, and 18 changed witnesses rejected.
 
 ### The pairing check with both points of G2 fixed: done
 
@@ -180,14 +180,30 @@ The schedule of committed steps is the Groth16 one. The degrees are lower with B
 
 **Saved: 2.3 M mWU.** An addition of the MSM takes one hint, the inverse d of x_Q − x_T: the program checks d (x_Q − x_T) = 1 and computes the slope, four reductions. (A doubling takes the slope and is three.) The two table entries E + Q and E − Q have the same d, so one function makes both from one hint. Without it two witness nodes held the same value, which the encoding of a program does not allow.
 
+### −e G₁ as a factor of GT: done
+
+**Saved: 6.8 M mWU.** A1 − C0 = T + v G₁ with v = −e. The fixed-base product v G₁ cost 21 M in G1 (32 additions from constant tables). Now e(−(A1 − C0), [1]₂) = e(−T', [1]₂) e(var_offset, [1]₂) e(−G₁, [1]₂)^v for the MSM's output T' = T + var_offset: the middle pairing joins C0's in the check's constant, and v is the check's public input, whose 31 windows select factors of GT from constant tables exactly as the Groth16 verifier's public inputs do. The MSM loses 18.7 M (the fixed base and the addition that joined it), the pairing check gains 11.9 M.
+
+### One function for a step of the MSM, 2T + Q₁ + Q₂: done
+
+**Saved: 20.0 M mWU.** A step was a doubling (3 reductions with its slope) and two additions (4 each). Now it is one function (`G1.step`) with four hints, d₁, λ₂, d and λ:
+
+- U = T + Q₁ from d₁ as before, but only x_U: d₁ (x_Q1 − x_T) = 1, λ₁ = d₁ (y_Q1 − y_T), x_U;
+- V = U + T = 2T + Q₁ from the slope λ₂ given in the witness: (λ₂ + λ₁)(x_U − x_T) + 2 y_T = 0. That fixes λ₂ unless x_U = x_T, which would ask y_T = 0, and no point of E(F_p) has it (its order is odd), so it needs no inverse;
+- W = V + Q₂ from d and λ: d (x_Q2 − x_V) = 1 and λ (x_Q2 − x_V) = y_Q2 − y_V, where y_V = λ₂ (x_T − x_V) − y_T is never reduced: the check takes its two products as terms. Only y_W is reduced.
+
+9 reductions instead of 11, one call instead of three: 1.43 M mWU against 1.54 M (−14.7 M). The steps also no longer pass the tables from one to the next: each step's T is an argument of the next call, in the one environment of the tables and the column words, which saved 41 k mWU of copying per step (−5.3 M). The d hints stay where Q may equal T: a prover who knows the discrete logarithms of its points relative to the start point can make that happen in the first steps, and the slope alone would then be free.
+
 ### What is left
 
-The MSM is 70% of the cost: 127 doublings (435 k mWU each) and 256 additions (553 k), two per step, plus the tables and the 32 additions of the fixed base.
+The MSM is 66% of the cost: 127 steps of 1.51 M mWU (1.43 M in the function, 87 k in selecting and signing the two table entries), the 14 pairs of table entries (13.4 M) and the first step.
 
-- **−e G₁ as a factor of GT: about 6 M, open.** The fixed-base product costs 21 M; as a public input of the pairing check (e(G₁, [1]₂) to the power −e, selected by windows) it would cost about 15 M.
-- **A doubling merged with an addition (2T + Q as (T + Q) + T): about 10 M, open.** It needs the same seven reductions but two products less, and one function call less per step.
-- **A longer schedule: about 2 M, open.** With a degree cap near 200 a commit could come every fourth doubling; Q grows by two chunks.
+- **A product of the x differences instead of the d of the last addition: about 2.4 M, open.** One running product (a reduction without the zero test) and one inverse at the end.
+- **The sign inside the step function: about 2.5 M, open.** A case on the two sign bits at the top of `G1.step` (four copies of its code) instead of `SIGN`.
+- **A longer schedule: none.** With the commits every fourth step Q grows by about as much as the commits save.
+- **Wider windows for v: about 1 M (9 bits) or 2.3 M (10 bits), open,** with tables two or four times as large in the program text.
 - Fewer additions per step need larger tables, which cost more than they save (one group of 8 columns: 127 pairs of entries against 128 additions saved).
+- A different way to check the MSM, such as Eagen's divisor method (ECIP, eprint 2022/596), would change its cost entirely; it is a project of its own.
 
 The opening costs little more than on BN254 although r has 255 bits: a reduction modulo r takes one product of two values where BN254's takes a dozen, so longer sums are reduced in parts (`fr.py`).
 

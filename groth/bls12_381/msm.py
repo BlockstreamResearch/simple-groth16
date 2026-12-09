@@ -139,6 +139,26 @@ def dbl_hint(t: G1Point) -> tuple[G1Point, list[int]]:
     return (x3, (lam * (t[0] - x3) - t[1]) % P), [lam]
 
 
+def step_hint(t: G1Point, qs: Sequence[G1Point]) -> tuple[G1Point, list[int]]:
+    """2T + Q_1 + ... + Q_n as (T + Q_1) + T, then + Q_2 ...: the hints d_1, lambda_2 of the first two
+    additions, then d, lambda of each later one (G1.step_body)."""
+    q = qs[0]
+    dx = (q[0] - t[0]) % P
+    ensure(dx != 0, 'an addition with x_Q = x_T')
+    d1 = pow(dx, -1, P)
+    u, _ = add_hint(t, q)
+    v, _ = add_hint(t, u)  # the slope from T to U
+    l2 = (u[1] - t[1]) * pow((u[0] - t[0]) % P, -1, P) % P
+    hints = [d1, l2]
+    for q in qs[1:]:
+        dx = (q[0] - v[0]) % P
+        ensure(dx != 0, 'an addition with x_Q = x_T')
+        d = pow(dx, -1, P)
+        hints += [d, (q[1] - v[1]) * d % P]
+        v, _ = add_hint(v, q)
+    return v, hints
+
+
 def neg(pt: G1Point) -> G1Point:
     return (pt[0], (-pt[1]) % P)
 
@@ -184,15 +204,18 @@ def var_witness(points: Sequence[G1Point], scalars: Sequence[int], bits: int = H
         if t is None:
             t = START  # a doubling of START would add nothing: the first step only adds
         hs: list[list[int]] = []
-        if j != bits - 1:
-            t, hd = dbl_hint(t)
-            hs.append(hd)
+        es = []
         for gi in range(len(groups)):
             c = [(cw[4 * gi + k] >> j) & 1 for k in range(4)]
             idx = (c[0] ^ c[1]) * 4 + (c[0] ^ c[2]) * 2 + (c[0] ^ c[3])
-            e = tables[gi][idx] if c[0] else neg(tables[gi][idx])
-            t, ha = add_hint(t, e)
-            hs.append(ha)
+            es.append(tables[gi][idx] if c[0] else neg(tables[gi][idx]))
+        if j == bits - 1:  # the first step adds only
+            for e in es:
+                t, ha = add_hint(t, e)
+                hs.append(ha)
+        else:
+            t, hstep = step_hint(t, es)
+            hs.append(hstep)
         steps.append(hs)
     expect: G1Point | None = var_offset(bits)
     for q, n in cols:
@@ -287,6 +310,103 @@ class G1:
         self.ADD2 = be.function('G1ADD2', [[wide(2), wide(2)], E('', 512, 0)], self.add2_body)
         if is_sym(be):
             be.fns['G1ADD'], be.fns['G1DBL'], be.fns['G1ADD2'] = self.ADD, self.DBL, self.ADD2
+
+    def step_fn(self, n: int) -> Any:
+        """STEP<n>: ((T, (Q_1 .. Q_n)), hints) -> 2T + Q_1 + ... + Q_n (step_body)."""
+        be = self.be
+        name = f'G1STEP{n}'
+        if is_sym(be) and name in be.fns:
+            return be.fns[name]
+        qshape = wide(2) if n == 1 else [wide(2) for _ in range(n)]
+        fn = be.function(name, [[wide(2), qshape], wide(2 * n)], self.step_body(n))
+        if is_sym(be):
+            be.fns[name] = fn
+        return fn
+
+    def step_body(self, n: int) -> Any:
+        """2T + Q_1 + ... + Q_n with the hints of step_hint, 4 + 3 (n - 1) reductions and the final y.
+
+        U = T + Q_1 from d_1: d_1 (x_Q1 - x_T) = 1, lambda_1 = d_1 (y_Q1 - y_T), x_U; its y is not needed.
+        V = U + T from the slope lambda_2 it gives: (lambda_2 + lambda_1)(x_U - x_T) + 2 y_T = 0, which
+        fixes lambda_2 unless x_U = x_T, and then asks y_T = 0, which no point of E(F_p) has (its order is
+        odd).  Each later Q from d, lambda: d (x_Q - x_V) = 1 and lambda (x_Q - x_V) = y_Q - y_V.  A y is
+        kept as a sum of products of reduced values, y_V = lambda_2 (x_T - x_V) - y_T and so on, which the
+        next check takes as its terms: only the last is reduced."""
+        fp = self.fp
+        dot, lin = fp.dot, fp.lin
+
+        def body(accs):
+            (tp, qs), hs = accs
+            qs = [qs] if n == 1 else qs
+            c = {'xt': W(tp[0], *TB), 'yt': W(tp[1], *TB)}
+            for i, (xq, yq) in enumerate(qs):
+                c[f'xq{i}'], c[f'yq{i}'] = W(xq, *TB), W(yq, *YQ)
+            for i, h in enumerate(hs):
+                c[f'h{i}'] = W(h, *HINT)
+
+            def terms(c, y, extra=()):
+                """The terms of a lazy y = sum a (pos - neg) + sum cpos - sum cneg, with extra products."""
+                prods, cpos, cneg = y
+                out = [(c[a], lin([c[x] for x in pos], [c[x] for x in neg])) for a, pos, neg in prods] + list(extra)
+                if not cpos and len(cneg) == 1:
+                    out.append((c[cneg[0]], fp.const(-1)))
+                elif cpos or cneg:
+                    out.append((lin([c[x] for x in cpos], [c[x] for x in cneg]), fp.const(1)))
+                return out
+
+            one = fp.const(1)
+            steps: list[tuple] = [
+                ('push', ['dx0', 'dy0'], lambda c: [lin([c['xq0']], [c['xt']]), lin([c['yq0']], [c['yt']])]),
+                ('check', lambda c: fp.zero_check(dot([(c['h0'], c['dx0'])], minus=[one], fold=False))),
+                ('push', ['l1'], lambda c: [dot([(c['h0'], c['dy0'])])]),
+                ('push', ['xu'], lambda c: [dot([(c['l1'], c['l1']), (lin([c['xt'], c['xq0']]), fp.const(-1))])]),
+                (
+                    'check',
+                    lambda c: fp.zero_check(
+                        dot(
+                            [(lin([c['h1'], c['l1']]), lin([c['xu']], [c['xt']])), (c['yt'], fp.const(2))],
+                            fold=False,
+                        )
+                    ),
+                ),
+                ('push', ['x1'], lambda c: [dot([(c['h1'], c['h1']), (lin([c['xt'], c['xu']]), fp.const(-1))])]),
+            ]
+            y: tuple = ([('h1', ['xt'], ['x1'])], [], ['yt'])  # y_V
+            for i in range(1, n):
+                d, lam, xp, xn, xq, yq = f'h{2 * i}', f'h{2 * i + 1}', f'x{i}', f'x{i + 1}', f'xq{i}', f'yq{i}'
+                dx = f'dx{i}'
+                yc = (y[0], y[1], y[2] + [yq])  # y_V - y_Q
+                steps += [
+                    ('push', [dx], lambda c, xq=xq, xp=xp: [lin([c[xq]], [c[xp]])]),
+                    ('check', lambda c, d=d, dx=dx: fp.zero_check(dot([(c[d], c[dx])], minus=[one], fold=False))),
+                    (
+                        'check',
+                        lambda c, lam=lam, dx=dx, yc=yc: fp.zero_check(
+                            dot(terms(c, yc, [(c[lam], c[dx])]), fold=False)
+                        ),
+                    ),
+                    (
+                        'push',
+                        [xn],
+                        lambda c, lam=lam, xp=xp, xq=xq: [dot([(c[lam], c[lam]), (lin([c[xp], c[xq]]), fp.const(-1))])],
+                    ),
+                ]
+                # y' = lambda (x_V - x') - y_V
+                y = ([(lam, [xp], [xn])] + [(a, neg, pos) for a, pos, neg in y[0]], y[2], y[1])
+
+            def out(c, checks):
+                x = self._fits(c[f'x{n}'], TB, 'x of the sum')
+                yv = self._fits(dot(terms(c, y)), TB, 'y of the sum')
+                if not is_sym(self.be):
+                    return [x.e, yv.e]
+                return self.be.seq(self.be.checks([ch.e for ch in checks]), fp.pack([x, yv]))
+
+            return self._with_hints(chain(fp, c, steps, out), hs)  # type: ignore[arg-type]
+
+        return body
+
+    def step(self, t: Any, qs: Sequence[Any], leaf: Any) -> Any:
+        return self.be.call(self.step_fn(len(qs)), [[t, qs[0] if len(qs) == 1 else list(qs)], leaf])
 
     def hint_check(self, w: Any) -> Any:
         """The hint's first word is below 2^254 and its second below 2^192."""
@@ -540,31 +660,20 @@ class VarMsm:
         return [self.be.bit(cw[4 * g + k], j) for k in range(4)]
 
     def _loop(self, run: Any) -> E:
-        """The steps, from the top digit down.  The state is (T, run); a step doubles T and adds each
-        group's signed entry."""
+        """The steps, from the top digit down, in the environment of the tables and the column words: each
+        step's T is an argument of the next step's function, so the environment is never copied.  A step
+        doubles T and adds each group's signed entry (G1.step)."""
         be, g1 = self.be, self.g1
         tables, cw = run
         n_groups = len(tables)
-        run_shape = [[[E('', 1024, 0)] * 8 for _ in range(n_groups)], [E('', 256, 0)] * len(cw)]
-        run_w = 1024 * 8 * n_groups + 256 * len(cw)
         top = self.bits - 1
         t = be.words_const(mont_words(START))
         for g in range(n_groups):
             t = g1.add(t, self.select(tables[g], self._step_bits(cw, g, top)), self._wit(f'{self.prefix}s{top}a{g}', 1))
-        e = be.pair(t, be.iden())
         for j in range(top - 1, -1, -1):
-            be._push_env(1024 + run_w)
-            try:
-                tabs, cws = be._unpack('I', run_shape)
-                t = g1.dbl(be.proj('OH', 1024), self._wit(f'{self.prefix}s{j}d', 1))
-                for g in range(n_groups):
-                    q = self.select(tabs[g], self._step_bits(cws, g, j))
-                    t = g1.add(t, q, self._wit(f'{self.prefix}s{j}a{g}', 1))
-                step = be.pair(t, be.proj('IH', run_w))
-            finally:
-                be._pop_env()
-            e = be.share(be.comp(e, step))
-        return be.comp(e, be.proj('OH', 1024))
+            qs = [self.select(tables[g], self._step_bits(cw, g, j)) for g in range(n_groups)]
+            t = g1.step(t, qs, self._wit(f'{self.prefix}s{j}', 2 * n_groups))
+        return t
 
     def _num(self, qs: list[list[Any]], cols: Sequence[int], wit: dict[str, Any]) -> list[Any]:
         """The same on numbers, with the hints of var_witness."""
@@ -582,13 +691,36 @@ class VarMsm:
             tables.append(level)
         t: list[Any] = mont(START)
         for si, j in enumerate(range(self.bits - 1, -1, -1)):
-            hs = iter(wit['steps'][si])
+            hs = wit['steps'][si]
+            qs = [self.select(tables[g], [(cols[4 * g + k] >> j) & 1 for k in range(4)]) for g in range(n_groups)]
             if si:
-                t = g1.dbl(t, mont(next(hs))[0])
-            for g in range(n_groups):
-                q = self.select(tables[g], [(cols[4 * g + k] >> j) & 1 for k in range(4)])
-                t = g1.add(t, q, mont(next(hs))[0])
+                t = g1.step(t, qs, mont(hs[0]))
+            else:
+                for q, h in zip(qs, hs):
+                    t = g1.add(t, q, mont(h)[0])
         return t
+
+
+def var_nodes(w: dict[str, Any], prefix: str = 'wv') -> dict[str, Any]:
+    """The witness nodes of var_witness's hints, as VarMsm reads them (harness value specs):
+    <prefix>t<g>_<k> for the tables, <prefix>s<top>a<g> for the first step's additions and <prefix>s<j>
+    for each later step's hints."""
+    from ..core.dsl import wbalanced, wv
+
+    hint = lambda h: wv(512, hint_spec(h)[0])
+    nodes = {}
+    for g, hs in enumerate(w['tables']):
+        for j, h in enumerate(hs):
+            nodes[f'{prefix}t{g}_{j}'] = hint(h)
+    bits = len(w['steps'])
+    for si, hs in enumerate(w['steps']):
+        j = bits - 1 - si
+        if si == 0:
+            for g, h in enumerate(hs):
+                nodes[f'{prefix}s{j}a{g}'] = hint(h)
+        else:
+            nodes[f'{prefix}s{j}'] = wbalanced([wv(512, x) for x in hint_spec(hs[0])])
+    return nodes
 
 
 class FixedMsm:

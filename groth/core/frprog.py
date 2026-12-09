@@ -156,7 +156,7 @@ class FrDag:
         for o in outputs:
             o.last = 10**9
         top = max([n.level for n in self.nodes + self.checks], default=0)
-        kb = fr.P * KBR_NUM // KBR_DEN
+        kb = getattr(fr, 'KB', fr.P * KBR_NUM // KBR_DEN)  # a field with less room sets its own (bls12_381/fr.py)
 
         def norm(v: Val) -> Val:
             return v if v.hi <= kb else fr.normalize(v)

@@ -19,6 +19,14 @@ tools/demo.py: a powers-of-tau file is used only if its BLAKE2b-512 digest is th
 it is cached or downloaded; a recorded size larger than needed serves (fflonk's 2^9 takes the recorded
 2^16), and a size with no recorded digest is refused.
 
+On BLS12-381 (examples/multiplier_bls12381, examples/fflonk_bls12381) the tools take the curve from the
+key: groth16_snarkjs.py writes the program and a padded witness, refuses leaves that do not give the
+signal and a padding that does not fit, leaving an earlier witness as it was, and takes --pad for such a
+key only; fflonk_snarkjs.py has no Keccak transcript there, and refuses a key with BN254's constants and
+a proof for other public signals.  demo.py refuses --curve bls12381 with Noir or with fflonk's Keccak
+transcript, compiles the same fflonk circuit on both curves, and sends fflonk on BLS12-381 to
+tools/snarkjs_bls12381.mjs.
+
     python3 tests/test_tools.py
 """
 
@@ -35,6 +43,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 EXAMPLE = os.path.join(ROOT, 'examples', 'multiplier')
 FFLONK = os.path.join(ROOT, 'examples', 'fflonk')
 NOIR = os.path.join(ROOT, 'examples', 'noir')
+BLS = os.path.join(ROOT, 'examples', 'multiplier_bls12381')
+BLS_FFLONK = os.path.join(ROOT, 'examples', 'fflonk_bls12381')
 
 
 def load(name):
@@ -234,6 +244,33 @@ def check_ptau(tmp):
     # a size with no recorded digest
     D.PTAU_BLAKE2B = {}
     refused(D.ptau, out, 'r1cs', expect='no recorded digest')
+    # a file given with PTAU must say in its header that it is of the curve and large enough (2^3 here)
+    given = os.path.join(tmp, 'given.ptau')
+
+    def give(data):
+        with open(given, 'wb') as f:
+            f.write(data)
+        os.environ['PTAU'], os.environ['PTAU_BLAKE2B'] = given, hashlib.blake2b(data, digest_size=64).hexdigest()
+
+    def file_of(prime, power, n8=32):  # a section of another type, then the header
+        le = lambda v, n=4: v.to_bytes(n, 'little')
+        header = le(n8) + le(prime, n8) + le(power) + le(power)
+        return b'ptau' + le(1) + le(2) + le(7) + le(5, 8) + b'other' + le(1) + le(len(header), 8) + header
+
+    try:
+        give(good)
+        refused(D.ptau, out, 'r1cs', expect='not a powers-of-tau file')
+        give(file_of(D.bn254.P, 2))
+        refused(D.ptau, out, 'r1cs', expect='has size 2^2: the circuit needs 2^3')
+        give(file_of(D.bls12_381.P, 3, 48))
+        refused(D.ptau, out, 'r1cs', expect='not a powers-of-tau file of bn254')
+        assert D.ptau(out, 'r1cs', 'groth16', 'bls12381') == given
+        give(file_of(D.bn254.P, 3))
+        assert D.ptau(out, 'r1cs') == given
+        give(file_of(D.bn254.P, 3)[:40])
+        refused(D.ptau, out, 'r1cs', expect='not a powers-of-tau file')
+    finally:
+        del os.environ['PTAU'], os.environ['PTAU_BLAKE2B']
 
 
 def check_fflonk(tmp):
@@ -330,6 +367,98 @@ def check_ptau_fflonk(tmp):
     refused(D.ptau, out, 'r1cs', 'fflonk', expect='no recorded digest for the powers of tau of size 2^9')
 
 
+def check_bls(T, tmp):
+    """The Groth16 tool on a BLS12-381 key."""
+    out = os.path.join(tmp, 'bls')
+    files = [os.path.join(BLS, f) for f in ('verification_key.json', 'proof.json', 'public.json')]
+    leaves = ['--leaves', os.path.join(BLS, 'leaves.json')]
+    T.main(['program', files[0], '--values', '1', '--out', out])
+    assert os.path.getsize(out + '.simpl') > 1 << 20
+    T.main(['witness', *files, *leaves, '--pad', '134', '--out', out])
+    with open(out + '.w0.json') as f:
+        witness = f.read()
+    assert json.loads(witness)['wpsel'] == {'w': '0086'}  # the 134 blocks
+    # what is refused leaves that witness as it was: more padding than there is, other leaves, another proof
+    refused(T.main, ['witness', *files, *leaves, '--pad', '512', '--out', out], expect='511')
+    other = ['--leaves', os.path.join(BLS, 'leaves_other_sighash.json')]
+    refused(T.main, ['witness', *files, *other, '--pad', '134', '--out', out], expect='the leaves do not give')
+    swapped = [files[0], os.path.join(BLS, 'proof_other_sighash.json'), files[2]]
+    refused(T.main, ['witness', *swapped, *leaves, '--pad', '134', '--out', out], expect='does not verify')
+    refused(T.main, ['witness', *files, '--pad', '134', '--out', out], expect='--unbound')
+    with open(out + '.w0.json') as f:
+        assert f.read() == witness
+    # a fixed value is compared with this curve's r
+    fix = lambda v: ['program', files[0], '--values', '1', '--fix', f'0={v}', '--out', os.path.join(tmp, 'fixed')]
+    refused(T.main, fix(T.BLS12381.R), expect='not below r')
+    # --pad is for this curve: the BN254 verifier has no padding
+    bn = [os.path.join(EXAMPLE, f) for f in ('verification_key.json', 'proof.json', 'public.json')]
+    argv = ['witness', *bn, '--leaves', os.path.join(EXAMPLE, 'leaves.json'), '--pad', '1', '--out', out + '_bn']
+    refused(T.main, argv, expect='--pad is for a BLS12-381 key')
+    assert not os.path.exists(out + '_bn.w0.json')
+
+
+def check_bls_fflonk(tmp):
+    """The fflonk tool on a BLS12-381 key."""
+    F = load('fflonk_snarkjs')
+    out = os.path.join(tmp, 'bls_ff')
+    vk = os.path.join(BLS_FFLONK, 'verification_key.json')
+    refused(F.main, ['program', vk, '--transcript', 'keccak', '--bind', '--out', out], expect='no keccak transcript')
+    files = [vk, os.path.join(BLS_FFLONK, 'proof_sha256.json'), os.path.join(BLS_FFLONK, 'public.json')]
+    F.main(['witness', *files, '--transcript', 'sha256', '--bind', '--pad', '373', '--out', out])
+    assert os.path.exists(out + '.w0.json')
+    os.remove(out + '.w0.json')
+    replay = [vk, files[1], os.path.join(BLS_FFLONK, 'public_other_sighash.json')]
+    refused(
+        F.main, ['witness', *replay, '--transcript', 'sha256', '--bind', '--pad', '373', '--out', out], expect='verify'
+    )
+    keccak = [vk, os.path.join(BLS_FFLONK, 'proof_keccak.json'), files[2]]
+    refused(
+        F.main, ['witness', *keccak, '--transcript', 'sha256', '--bind', '--pad', '373', '--out', out], expect='verify'
+    )
+    assert not os.path.exists(out + '.w0.json')
+    # the key snarkjs's own setup writes on this curve has the cube roots of BN254's field
+    with open(vk) as f:
+        j = json.load(f)
+    with open(os.path.join(FFLONK, 'verification_key.json')) as f:
+        bn = json.load(f)
+    for name in ('w3', 'wr'):
+        path = os.path.join(tmp, f'bls_ff_{name}.json')
+        with open(path, 'w') as f:
+            json.dump(dict(j, **{name: bn[name]}), f)
+        refused(F.main, ['program', path, '--transcript', 'sha256', '--bind', '--out', out], expect='a key of snarkjs')
+    assert not os.path.exists(out + '.simpl')
+
+
+def check_demo_bls():
+    """demo.py's choices for --curve bls12381."""
+    D = load('demo')
+    args = lambda **kw: types.SimpleNamespace(
+        **{'frontend': 'circom', 'protocol': 'groth16', 'curve': 'bls12381', 'transcript': 'keccak', 'out': None}
+        | {'signal_bits': D.binding.SIGNAL_BITS}
+        | kw
+    )
+    refused(D.setup, args(frontend='noir'), expect='circom circuits')
+    refused(D.setup, args(protocol='fflonk'), expect='--transcript sha256')
+    name = D.circuit_name
+    assert (
+        name('circom', 'groth16', 'bn254') == 'multiplier' and name('circom', 'fflonk', 'bn254') == 'multiplier_fflonk'
+    )
+    assert name('circom', 'groth16', 'bls12381') == 'multiplier_bls12381'
+    assert (
+        name('circom', 'fflonk', 'bls12381') == 'multiplier_fflonk' and name('noir', 'groth16', 'bn254') == 'multiplier'
+    )
+    for n in {name(f, p, c) for f in ('circom',) for p in D.CIRCUITS for c in D.FIELD}:
+        assert os.path.exists(os.path.join(ROOT, 'circuits', n + '.circom')), n
+    base = lambda t: os.path.basename(t[0]) if t[0] else None
+    tool = D.fflonk_tool
+    assert tool('bn254', 'keccak') == (None, []) and base(tool('bn254', 'sha256')) == 'snarkjs_sha256.mjs'
+    assert base(tool('bls12381', 'sha256')) == 'snarkjs_bls12381.mjs' and tool('bls12381', 'sha256')[1] == [
+        '--transcript',
+        'sha256',
+    ]
+    assert all(os.path.exists(tool(c, 'sha256')[0]) for c in D.FIELD)
+
+
 def main():
     T = load('groth16_snarkjs')
     with tempfile.TemporaryDirectory() as tmp:
@@ -343,6 +472,9 @@ def main():
         check_fflonk(tmp)
         check_loaders(tmp)
         check_ptau_fflonk(tmp)
+        check_bls(T, tmp)
+        check_bls_fflonk(tmp)
+        check_demo_bls()
     print('all ok')
 
 

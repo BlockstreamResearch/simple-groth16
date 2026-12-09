@@ -13,8 +13,15 @@
 less margin (tools/groth16_snarkjs.py --signal-bits): the circom circuit is compiled with that width, and
 the Noir one is given the sighash cut to it.
 
-`setup` records the frontend, the protocol, the transcript and the signal's bits in demo.json, which
-`prove` reads.  The
+`setup --curve bls12381` (circom) makes the circuit, the key and the verifier on BLS12-381 (groth/bls12_381):
+for Groth16 from circuits/multiplier_bls12381.circom, and with --protocol fflonk --transcript sha256 from
+circuits/multiplier_fflonk.circom, whose key and proofs tools/snarkjs_bls12381.mjs makes (snarkjs's own
+fflonk setup is wrong on this curve, and the verifier has the SHA-256 transcript only).  There is no
+recorded powers-of-tau file for that curve: PTAU and PTAU_BLAKE2B must name one.  A file made on this machine (snarkjs powersoftau new bls12381
+<power> ..., contribute, prepare phase2) serves for tests only: its maker can prove false statements.
+
+`setup` records the frontend, the protocol, the curve, the transcript and the signal's bits in demo.json,
+which `prove` reads.  The
 circuits bind the transaction three ways: the circom one for Groth16 by the Merkle root of its public
 values, the fflonk one by its first two public inputs (the sighash as two limbs), and the Noir one by its
 first public input (the sighash with its top three bits cleared: the Groth16 tool's --sighash-input).
@@ -46,6 +53,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from groth.bls12_381 import ref as bls12_381
 from groth.core import binding, bn254
 
 CIRCOM = os.environ.get('CIRCOM', 'circom')
@@ -53,6 +61,8 @@ NODE_MODULES = os.environ.get('NODE_MODULES', os.path.join(ROOT, 'circuits', 'no
 SNARKJS = os.path.join(NODE_MODULES, '.bin', 'snarkjs')
 CIRCUITS = {'groth16': 'multiplier', 'fflonk': 'multiplier_fflonk'}  # circom, by protocol
 NOIR_CIRCUIT = os.path.join(ROOT, 'circuits', 'noir', 'multiplier')  # Noir, for Groth16
+FIELD = {'bn254': bn254.R, 'bls12381': bls12_381.R}  # the circuit's field, by curve
+BASE_FIELD = {'bn254': bn254.P, 'bls12381': bls12_381.P}  # the field of a powers-of-tau file's points
 VALUES = 1  # the Groth16 circuit's public values behind the root: c
 PTAU_URL = 'https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_{power}.ptau'
 # BLAKE2b-512 of ppot_0080_{power}.ptau, the prepared files of the perpetual powers of tau after 80
@@ -62,6 +72,24 @@ PTAU_BLAKE2B = {
     16: '9532c6c04a21335577713724b6d46c266a93aa621b78882b8b64b26f3080a8f0'
     'd974aded00c4d781adbdf493a45c51db455108f7aeedb49971569d57a56971c3',
 }
+
+
+def circuit_name(frontend, protocol, curve):
+    """The circuit's file name without its extension, which names the build's files as well.  The fflonk
+    circuit is the same file on both curves; the Groth16 one has a binding of its own on BLS12-381."""
+    if frontend == 'noir':
+        return 'multiplier'
+    return CIRCUITS[protocol] + ('_bls12381' if curve == 'bls12381' and protocol == 'groth16' else '')
+
+
+def fflonk_tool(curve, transcript):
+    """The script that makes and checks fflonk proofs where snarkjs itself does not, or None: a SHA-256
+    transcript on BN254, anything on BLS12-381; and the arguments that choose the transcript."""
+    if curve == 'bls12381':
+        return os.path.join(ROOT, 'tools', 'snarkjs_bls12381.mjs'), ['--transcript', transcript]
+    if transcript == 'sha256':
+        return os.path.join(ROOT, 'tools', 'snarkjs_sha256.mjs'), []
+    return None, []
 
 
 def run(cmd, **kw):
@@ -81,7 +109,31 @@ def blake2b(path):
     return h.hexdigest()
 
 
-def ptau(out, r1cs, protocol='groth16'):
+def ptau_header(path):
+    """(the base field's prime, the power) a powers-of-tau file states in its header, or None if the file
+    is not one: 'ptau', a version and the number of sections, then sections (a type, a length, the data),
+    of which type 1 is the header: the prime's length in bytes, the prime, the power."""
+    with open(path, 'rb') as f:
+        if f.read(4) != b'ptau':
+            return None
+        sections = int.from_bytes(f.read(8)[4:], 'little')
+        for _ in range(sections):
+            head = f.read(12)
+            if len(head) != 12:
+                return None
+            kind, size = int.from_bytes(head[:4], 'little'), int.from_bytes(head[4:], 'little')
+            if kind != 1:
+                f.seek(size, os.SEEK_CUR)
+                continue
+            n8 = int.from_bytes(f.read(4), 'little')
+            data = f.read(n8 + 4) if 0 < n8 <= 128 else b''
+            if len(data) != n8 + 4:
+                return None
+            return int.from_bytes(data[:n8], 'little'), int.from_bytes(data[n8:], 'little')
+    return None
+
+
+def ptau(out, r1cs, protocol='groth16', curve='bn254'):
     """A prepared powers-of-tau file for the circuit, checked against its recorded digest whether it is
     downloaded, cached or given with PTAU.  Groth16 needs 2^power > constraints + public signals
     (zkey_new.js); fflonk 9 times its domain (fflonk_setup.js), the domain about the constraints and public
@@ -94,6 +146,12 @@ def ptau(out, r1cs, protocol='groth16'):
     power = max(1, math.ceil(math.log2(constraints + inputs + outputs + 1)))
     if protocol == 'fflonk':
         power = max(8, math.ceil(math.log2(4 * (constraints + inputs + outputs) + 2)) + 4)
+    if curve != 'bn254' and not ('PTAU' in os.environ and 'PTAU_BLAKE2B' in os.environ):
+        sys.exit(
+            f'no recorded powers of tau for {curve}: set PTAU and PTAU_BLAKE2B to a prepared file of size '
+            f'2^{power} or more and its BLAKE2b-512 digest'
+        )
+    needed = power
     if 'PTAU_BLAKE2B' not in os.environ:
         power = min((p for p in PTAU_BLAKE2B if p >= power), default=power)
     expected = os.environ.get('PTAU_BLAKE2B', PTAU_BLAKE2B.get(power))
@@ -102,11 +160,22 @@ def ptau(out, r1cs, protocol='groth16'):
             f'no recorded digest for the powers of tau of size 2^{power}: add it to PTAU_BLAKE2B or set PTAU_BLAKE2B'
         )
     path = os.environ.get('PTAU', os.path.join(out, f'pot{power}_final.ptau'))
+    if curve != 'bn254' and not os.path.exists(path):
+        sys.exit(f'{path}: no such powers-of-tau file')
     if os.path.exists(path):
         if blake2b(path) != expected:
             sys.exit(
                 f'{path} is not the expected powers of tau (BLAKE2b-512 {expected[:16]}...): remove it or fix PTAU'
             )
+        if 'PTAU' in os.environ:
+            # a file of the user's: snarkjs's setup fails late and unclearly on one too small or of another curve
+            header = ptau_header(path)
+            if header is None:
+                sys.exit(f'{path} is not a powers-of-tau file')
+            if header[0] != BASE_FIELD[curve]:
+                sys.exit(f'{path} is not a powers-of-tau file of {curve}')
+            if header[1] < needed:
+                sys.exit(f'{path} has size 2^{header[1]}: the circuit needs 2^{needed} or more')
         return path
     url = PTAU_URL.format(power=power)
     print(f'{constraints} constraints: downloading the powers of tau for 2^{power} from {url}', flush=True)
@@ -138,10 +207,10 @@ def check_tools(frontend='circom'):
         )
 
 
-def inputs_json(path, a, b, sighash, frontend, bits=binding.SIGNAL_BITS):
+def inputs_json(path, a, b, sighash, frontend, bits=binding.SIGNAL_BITS, curve='bn254'):
     """The circuit's inputs by name: the sighash as two limbs (circom), or as one signal of `bits` bits
     (Noir); returns c."""
-    c = a * b % bn254.R
+    c = a * b % FIELD[curve]
     limbs = [str(v) for v in binding.sighash_limbs(sighash)]
     sig = str(binding.public_signal(sighash, bits)) if frontend == 'noir' else limbs
     with open(path, 'w') as f:
@@ -176,9 +245,14 @@ def setup(a):
     bits = a.signal_bits
     if bits != binding.SIGNAL_BITS and (a.protocol != 'groth16' or bits % 8 or not binding.MIN_BITS <= bits <= 248):
         sys.exit(f'--signal-bits is for Groth16: a multiple of 8 from {binding.MIN_BITS} to 248')
+    bls = a.curve == 'bls12381'
+    if bls and a.frontend != 'circom':
+        sys.exit('--curve bls12381 is for the circom circuits')
+    if bls and a.protocol == 'fflonk' and a.transcript != 'sha256':
+        sys.exit('fflonk on BLS12-381 has the SHA-256 transcript only: --transcript sha256')
     check_tools(a.frontend)
     out = a.out
-    name = 'multiplier' if a.frontend == 'noir' else CIRCUITS[a.protocol]
+    name = circuit_name(a.frontend, a.protocol, a.curve)
     os.makedirs(out, exist_ok=True)
     if a.frontend == 'noir':  # the R1CS of the compiled circuit, converted with any satisfying inputs
         sample = os.path.join(out, 'setup_input.json')
@@ -198,10 +272,11 @@ def setup(a):
                 '-l',
                 os.path.join(ROOT, 'circuits'),
             ]
+            + (['-p', 'bls12381'] if bls else [])
         )
     r1cs, zkey0, zkey = (os.path.join(out, f) for f in (f'{name}.r1cs', f'{name}_0000.zkey', f'{name}.zkey'))
     vk = os.path.join(out, 'verification_key.json')
-    pot = ptau(out, r1cs, a.protocol)
+    pot = ptau(out, r1cs, a.protocol, a.curve)
     if a.protocol == 'groth16':
         snarkjs('groth16', 'setup', r1cs, pot, zkey0)
         # one phase-2 contribution; snarkjs mixes its own randomness into this entropy as well
@@ -212,11 +287,16 @@ def setup(a):
         bind += ['--signal-bits', str(bits)] if bits != binding.SIGNAL_BITS else []
         tool = ['groth16_snarkjs.py', 'program', vk] + bind
     else:  # universal: the key comes from the powers of tau alone, with no contribution of its own
-        snarkjs('fflonk', 'setup', r1cs, pot, zkey)
+        if bls:  # snarkjs's fflonk setup writes constants of BN254's field into the key
+            env = dict(os.environ, NODE_MODULES=NODE_MODULES)
+            run(['node', fflonk_tool(a.curve, a.transcript)[0], 'setup', r1cs, pot, zkey], env=env)
+        else:
+            snarkjs('fflonk', 'setup', r1cs, pot, zkey)
         tool = ['fflonk_snarkjs.py', 'program', vk, '--transcript', a.transcript, '--bind']
     snarkjs('zkey', 'export', 'verificationkey', zkey, vk)
     with open(os.path.join(out, 'demo.json'), 'w') as f:
         demo = {'frontend': a.frontend, 'protocol': a.protocol, 'transcript': a.transcript, 'signal_bits': bits}
+        demo['curve'] = a.curve
         json.dump(demo, f)
     run([sys.executable, os.path.join(ROOT, 'tools', tool[0])] + tool[1:] + ['--out', os.path.join(out, 'verifier')])
 
@@ -229,12 +309,13 @@ def prove(a):
     bits = demo.get('signal_bits', binding.SIGNAL_BITS)
     width = ['--signal-bits', str(bits)] if bits != binding.SIGNAL_BITS else []
     check_tools(frontend)
-    name = 'multiplier' if frontend == 'noir' else CIRCUITS[protocol]
+    curve = demo.get('curve', 'bn254')
+    name = circuit_name(frontend, protocol, curve)
     by_root = frontend == 'circom' and protocol == 'groth16'  # bound by the Merkle root, not by the inputs
-    a.a, a.b = a.a % bn254.R, a.b % bn254.R  # the circuit's field is the BN254 scalar field
+    a.a, a.b = a.a % FIELD[curve], a.b % FIELD[curve]  # the circuit's field is the curve's scalar field
     sighash = bytes.fromhex(a.sighash)
     limbs = binding.sighash_limbs(sighash)
-    c = inputs_json(os.path.join(out, 'input.json'), a.a, a.b, sighash, frontend, bits)
+    c = inputs_json(os.path.join(out, 'input.json'), a.a, a.b, sighash, frontend, bits, curve)
     print(f'a = {a.a}\nb = {a.b}\nc = a b mod r = {c}')
     if by_root:
         with open(os.path.join(out, 'leaves.json'), 'w') as f:
@@ -250,12 +331,12 @@ def prove(a):
         )
     zkey, wtns, vk = (os.path.join(out, f) for f in (f'{name}.zkey', f'{name}.wtns', 'verification_key.json'))
     proof, public = os.path.join(out, 'proof.json'), os.path.join(out, 'public.json')
-    if protocol == 'fflonk' and transcript == 'sha256':
-        sha = os.path.join(ROOT, 'tools', 'snarkjs_sha256.mjs')
+    tool_js, mode = fflonk_tool(curve, transcript) if protocol == 'fflonk' else (None, [])
+    if tool_js:
         env = dict(os.environ, NODE_MODULES=NODE_MODULES)
-        run(['node', sha, 'prove', zkey, wtns, proof, public], env=env)
+        run(['node', tool_js, 'prove', zkey, wtns, proof, public] + mode, env=env)
         print(f'proved in {time.time() - t0:.0f}s', flush=True)
-        run(['node', sha, 'verify', vk, public, proof], env=env)
+        run(['node', tool_js, 'verify', vk, public, proof] + mode, env=env)
     else:
         snarkjs(protocol, 'prove', zkey, wtns, proof, public)
         print(f'proved in {time.time() - t0:.0f}s', flush=True)
@@ -294,6 +375,7 @@ def main():
     ap.add_argument('--b', type=int, default=7)
     ap.add_argument('--frontend', choices=['circom', 'noir'], default='circom', help='setup: the circuit language')
     ap.add_argument('--protocol', choices=sorted(CIRCUITS), default='groth16', help='setup: the proof system')
+    ap.add_argument('--curve', choices=sorted(FIELD), default='bn254', help='setup: the curve (circom)')
     ap.add_argument('--transcript', choices=['keccak', 'sha256'], default='keccak', help='setup: fflonk transcript')
     ap.add_argument(
         '--signal-bits',

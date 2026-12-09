@@ -21,6 +21,11 @@ budget it predicts is a lower bound.
 limbs, high then low), as in circuits/multiplier_fflonk.circom, and the program compares them with the
 transaction's.  --unbound: nothing binds the transaction, so anyone who sees a spend can reuse its witness
 in another transaction to the same output.  One of the two is required.
+
+A key of BLS12-381 ("curve": "bls12381") gets the BLS12-381 verifier (groth/bls12_381/fflonk.py), with the
+SHA-256 transcript only.  The key and the proofs must come from tools/snarkjs_bls12381.mjs: snarkjs's own
+fflonk setup writes a key for the wrong field on this curve, which is refused here.  The program costs
+about 360 M mWU, and about 371 M with the padding its budget needs.
 """
 
 import argparse
@@ -32,6 +37,8 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from groth.bls12_381 import fflonk as bls_fflonk
+from groth.bls12_381 import snarkjs as bls_snarkjs
 from groth.core import snarkjs
 from groth.core.dsl import CheckFailed
 from groth.fflonk import Fflonk
@@ -39,6 +46,34 @@ from groth.fflonk import reference as ref
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HAND = os.environ.get('HAND', os.path.join(ROOT, 'tools', 'harness', 'target', 'release', 'hand'))
+
+
+class BN254:
+    """The modules of the BN254 verifier (snarkjs: bn128)."""
+
+    name, parser, modes = 'BN254', snarkjs, ref.MODES
+
+    @staticmethod
+    def verify(mode, vk, proof, pub):
+        return ref.verify(mode, vk, proof, pub)['ok']
+
+    @staticmethod
+    def compile(vk, mode, bind):
+        return Fflonk.compile(vk, mode, bind)
+
+
+class BLS12381:
+    """The modules of the BLS12-381 verifier (snarkjs: bls12381): the SHA-256 transcript only."""
+
+    name, parser, modes = 'BLS12-381', bls_snarkjs, (bls_fflonk.MODE,)
+
+    @staticmethod
+    def verify(mode, vk, proof, pub):
+        return bls_fflonk.verify(vk, proof, pub)['ok']
+
+    @staticmethod
+    def compile(vk, mode, bind):
+        return bls_fflonk.Fflonk.compile(vk, bind)
 
 
 def refusing(f, path):
@@ -61,32 +96,35 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.bind == a.unbound:
         sys.exit('give --bind (the first two public signals are the sighash) or --unbound')
-    vk = refusing(snarkjs.fflonk_key, a.files[0])
+    cv = BLS12381 if bls_snarkjs.is_bls(snarkjs.load(a.files[0])) else BN254
+    if a.transcript not in cv.modes:
+        sys.exit(f'the {cv.name} verifier has no {a.transcript} transcript: --transcript {" | ".join(cv.modes)}')
+    vk = refusing(cv.parser.fflonk_key, a.files[0])
     t0 = time.time()
     os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
     if a.command == 'program':
-        text, g, cost = Fflonk.compile(vk, a.transcript, a.bind)
+        text, g, cost = cv.compile(vk, a.transcript, a.bind)
         with open(a.out + '.simpl', 'w') as f:
             f.write(text)
         binding = 'bound to the transaction' if a.bind else 'no transaction binding'
         print(
-            f'wrote {a.out}.simpl: fflonk, {a.transcript} transcript, {vk["nPublic"]} public inputs, {binding}, '
+            f'wrote {a.out}.simpl: fflonk on {cv.name}, {a.transcript} transcript, {vk["nPublic"]} public inputs, {binding}, '
             f'cost {g.cost(cost, 0):,} mWU before padding ({time.time() - t0:.0f}s)'
         )
         return
     if len(a.files) != 3:
         sys.exit('witness needs verification_key.json proof.json public.json')
-    proof, pub = refusing(snarkjs.fflonk_proof, a.files[1]), refusing(snarkjs.public_signals, a.files[2])
-    if not ref.verify(a.transcript, vk, proof, pub)['ok']:
+    proof, pub = refusing(cv.parser.fflonk_proof, a.files[1]), refusing(cv.parser.public_signals, a.files[2])
+    if not cv.verify(a.transcript, vk, proof, pub):
         sys.exit(f'the proof does not verify ({a.transcript} transcript)')
-    text, g, estimate = Fflonk.compile(vk, a.transcript, a.bind)
+    text, g, estimate = cv.compile(vk, a.transcript, a.bind)
     sighash = ((pub[0] << 128) | pub[1]).to_bytes(32, 'big') if a.bind else None
     w = g.witness(proof, pub, sighash)
     pad = a.pad
     if pad is None:
         if not os.path.exists(HAND):
             sys.exit(f'{HAND} not found: build tools/harness (make harness), set HAND, or give --pad')
-        measured = Fflonk.compile(vk, a.transcript, False)[0] if a.bind else text
+        measured = cv.compile(vk, a.transcript, False)[0] if a.bind else text
         with tempfile.TemporaryDirectory() as d:
             prog, wit = os.path.join(d, 'p.simpl'), os.path.join(d, 'p.w0.json')
             with open(prog, 'w') as f:

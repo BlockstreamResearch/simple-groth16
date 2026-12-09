@@ -6,19 +6,22 @@ E := examples/multiplier
 # of G2, which the fflonk verifier uses; inputs2: the verifier of a key with two public inputs;
 # inputs: keys with 3 to 5, in the numeric model and, for the window factors, in the harness;
 # fflonk_keccak, fflonk_sha256: the fflonk verifier in each transcript mode; noir: the Groth16 verifier of
-# a Noir circuit, bound by its first public input)
-HARNESS_TESTS := fp curve pairing pairing_fixed g2_check binding groth16 inputs2 inputs keccak msm fflonk_keccak fflonk_sha256 noir
+# a Noir circuit, bound by its first public input; bls_*: the BLS12-381 verifiers, of which bls_groth16,
+# bls_fflonk and bls_example, the circom example through the tools, take many minutes each)
+HARNESS_TESTS := fp curve pairing pairing_fixed g2_check binding groth16 inputs2 inputs keccak msm fflonk_keccak fflonk_sha256 noir \
+	bls_fp bls_msm bls_groth16 bls_fflonk bls_example
 # and the plain-Python ones: poly, invariants (what the generator refuses), tools (what the command-line
 # tools refuse), liquid (tools/liquid.py with its chain faked), and bn254_ref, which checks the reference
 # against py_ecc
 TESTS := $(HARNESS_TESTS) poly invariants tools liquid
 
-.PHONY: help harness test $(addprefix test-,$(TESTS)) test-bn254_ref bench example example-uprog fflonk-demo noir-demo lint fmt
+.PHONY: help harness test $(addprefix test-,$(TESTS)) test-bn254_ref test-bls_inputs2 bench example example-uprog fflonk-demo noir-demo lint fmt
 
 help:
 	@echo 'make harness    build tools/harness (hand, deploy, costs, sizes)'
 	@echo 'make test       the tests (make -j4 test runs them in parallel)'
-	@echo 'make test-NAME  one test: $(TESTS), or bn254_ref (needs py_ecc)'
+	@echo 'make test-NAME  one test: $(TESTS), or bn254_ref (needs py_ecc),'
+	@echo '                or bls_inputs2 (the BLS12-381 Groth16 verifier of two public inputs: about an hour)'
 	@echo 'make bench      the cost of each F_p operation'
 	@echo 'make example    check that the files in examples/ regenerate byte for byte'
 	@echo 'make example-uprog  and that deploy compile gives the committed .uprog and .wnames (minutes)'
@@ -37,6 +40,10 @@ $(addprefix test-,$(filter-out inputs2 fflonk_%,$(HARNESS_TESTS))): test-%: harn
 
 test-inputs2: harness
 	INPUTS=2 $(PYTHON) tests/test_groth16.py
+
+# not part of `make test`: its seven runs of the program take about an hour
+test-bls_inputs2: harness
+	INPUTS=2 $(PYTHON) tests/test_bls_groth16.py
 
 test-fflonk_keccak test-fflonk_sha256: test-fflonk_%: harness
 	$(PYTHON) tests/test_fflonk.py $*

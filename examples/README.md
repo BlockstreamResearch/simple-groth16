@@ -4,7 +4,8 @@ A verifier is generated from a verifying key, so there is no single Simplicity f
 
 - a small generated program, one field multiplication;
 - the verifier of the circom toy circuit, with the files of one regtest spend;
-- the test proofs of the fflonk verifier;
+- the key and proofs of the circom toy circuit on BLS12-381;
+- the test proofs of the fflonk verifier, on BN254 and on BLS12-381;
 - the test proofs of the Noir circuit.
 
 ## fp_mul.simpl
@@ -46,6 +47,18 @@ The witness has three kinds of node:
 
 The output that spend took had no key path: its internal key is BIP341's unspendable point, `deploy`'s default.
 
+## multiplier_bls12381/
+
+The fixtures of `tests/test_bls_example.py`: the Groth16 key of `circuits/multiplier_bls12381.circom` (`circom -p bls12381`) and two proofs, as `tools/demo.py setup --curve bls12381` and `prove` made them with snarkjs. The powers-of-tau file was made locally, so the key is for tests only.
+
+| file | |
+|---|---|
+| `verification_key.json` | the snarkjs key |
+| `proof.json`, `public.json`, `leaves.json` | a proof of c = 21 for the harness's dummy sighash, its public signal, and the two leaves behind the signal |
+| `proof_other_sighash.json`, `public_other_sighash.json`, `leaves_other_sighash.json` | a valid proof of c = 54 for another sighash, which the bound program must reject |
+
+The program (8 MB of text) and the witness are not committed: `tools/groth16_snarkjs.py program` and `witness` write them from these files, as the test does.
+
 ## fflonk/
 
 The fixtures of `tests/test_fflonk.py`. They hold the snarkjs 0.7.6 fflonk key of `circuits/multiplier_fflonk.circom`, and proofs of c = 21 for the harness's dummy sighash.
@@ -57,6 +70,18 @@ The fixtures of `tests/test_fflonk.py`. They hold the snarkjs 0.7.6 fflonk key o
 | `proof_keccak.json` | a proof from snarkjs as it is (Keccak-256 transcript) |
 | `proof_sha256.json` | a proof from `tools/snarkjs_sha256.mjs` (SHA-256 transcript) |
 | `proof_keccak_other_sighash.json`, `public_other_sighash.json` | a valid proof for another sighash, which the bound program must reject |
+
+## fflonk_bls12381/
+
+The fixtures of `tests/test_bls_fflonk.py`: the fflonk key of `circuits/multiplier_fflonk.circom` compiled for BLS12-381 (`circom -p bls12381`), and proofs of c = 21 for the harness's dummy sighash. All were made by `tools/snarkjs_bls12381.mjs`, with a powers-of-tau file made locally: the key is for tests only.
+
+| file | |
+|---|---|
+| `verification_key.json` | the key |
+| `public.json` | the public signals: the sighash as two limbs, then c |
+| `proof_sha256.json` | a proof with the SHA-256 transcript, the one the verifier checks |
+| `proof_keccak.json` | a proof with the Keccak-256 transcript, for the reference only |
+| `proof_sha256_other_sighash.json`, `public_other_sighash.json` | a valid proof for another sighash, which the bound program must reject |
 
 ## noir/
 

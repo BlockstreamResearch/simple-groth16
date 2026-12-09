@@ -1,9 +1,12 @@
 """The BLS12-381 pairing check e(-A, B) e(C, delta) e(alpha, beta) e(L, gamma) = 1 as one polynomial identity.
 
 The method is that of groth/core/pairing.py (BN254), which explains it in full; this module states what
-differs.  F_p12 is F_p[w] / M(w), M = w^12 - 2 w^6 + 2 (poly.py).  The check is on u = E(f) = conj(f) / f
-in the torus T2, kept as a fraction N / D of polynomials with D(w) = N(-w); an element of T2 other than 1
-is (a + w) / (a - w) for one a in F_p6, six coefficients.
+differs.  F_p12 is F_p[w] / M(w), M = w^12 - 2 w^6 + 2 (poly.py).  The check is on u = E(D) = conj(D) / D
+in the torus T2, where D is the Miller value times factors that the residue witness and the public
+inputs bring.  Unlike the BN254 check, the program carries D alone, one value at z: the steps never need
+conj(D), only the end does.  A committed value is D itself, twelve coefficients.  (Carrying u as a
+fraction N / D with D(w) = N(-w) would let a committed value take six coefficients, but every step would
+then compute twice as many products; on BLS12-381 the cost, not the size, sets the weight of a spend.)
 
 The loop.  The parameter x is negative and the loop runs over |x| = 0xd201000000010000: 63 doublings and 5
 additions of B, no Frobenius additions.  The pairing is the final exponentiation of the conjugate of the
@@ -15,32 +18,43 @@ The lines.  The twist is of type M: the line through T with slope lambda, at P, 
 
     l = yP w^3 + (c4 + c3 xP w^2),      c3 = -lambda,  c4 = lambda xT - yT
 
-whose odd part is the monomial yP w^3; conj(l) is the even part minus the odd one.  The two lines of a
-step bring a factor w^6 = xi, which lies in F_p2 and has E(xi) = 1.
+whose odd part is the monomial yP w^3.  The two lines of a step bring a factor w^6 = xi, which lies in
+F_p2 and has E(xi) = 1.
 
-    doubling     N' = N^2 conj(l),  D' = D^2 l,                     2 lambda y - 3 x^2
-    addition     N' = N (a_c - w) conj(l),  D' = D (a_c + w) l,     lambda (xB - x) - (yB - y)
-    committed    N' (a - w) - D' (a + w),  then N, D = a + w, a - w
-    at the end   x - x(-psi(B)),   y - y(-psi(B)),   u pi(c'^-1) = tau as a fraction
+    doubling     D' = D^2 l_B l_C,                   2 lambda y - 3 x^2
+    addition     D' = D (a_c + w) l_B l_C,           lambda (xB - x) - (yB - y)
+    committed    D' - f,  then D = f                 (f: twelve coefficients from the witness)
+    at the end   x - x(-psi(B)),   y - y(-psi(B)),   conj(P) - P for P = D (pi(a_c) + t) (a_tau + w)
 
 The residue witness.  LAMBDA = p - x = p + |x| is a multiple of r, and prime to (p^6 + 1) / r, so the
 product f of all Miller values has f^h = 1 iff E(f) = c'^LAMBDA for some c' in T2 (ref.py): no root of
-unity is involved.  u starts as c'^-1 and is multiplied by c'^-1 at every addition, so after the loop u =
-E(f) c'^-|x|, and the last relation is u pi(c'^-1) = tau, with pi(c') = (a_c(t) + t) / (a_c(t) - t) for
-t = pi(w) = w^p, a polynomial of two terms (poly.FROB_W).
+unity is involved.  c' = (a_c + w) / (a_c - w) for one a_c in F_p6, and E(a_c + w) = (a_c - w) / (a_c + w)
+= c'^-1, so the factor a_c + w of D at every addition (and at the start) makes u = E(f) c'^-|x| after the
+loop.  The end asks u pi(c'^-1) tau^-1 = 1, that is E(P) = 1 for P = D (pi(a_c) + t) (a_tau + w), with
+pi(a_c) = a_c(t) for t = pi(w) = w^p, a polynomial of two terms (poly.FROB_W): P must be in F_p6, an even
+polynomial, so conj(P) - P = 0.  P is not 0: D is a product of lines (each has the constant term yP w^3
+with yP != 0, since G1 has no 2-torsion) and of factors a + w, a - w with a in F_p6, none of them 0.  At
+z, conj(D) is the last committed value at -z: the last step evaluates its even and odd parts apart.
 
 B in G2.  psi (the Frobenius through the twist) is multiplication by x on G2, so the loop's endpoint
 [|x|] B must be -psi(B): the two relations of the end.  On the twist's group E'(F_p2), of order r h2,
-psi - [x] vanishes on G2 only: the program needs no other subgroup check (tests/test_bls_pairing.py).
+psi - [x] vanishes on G2 only: the program needs no other subgroup check (tests/test_bls_pairing.py checks
+it prime by prime of h2, the parts of order 13^2 and 23^2 included).
 Every slope relation determines its slope: at a doubling y is not 0 (the twist's order is odd), and at an
 addition T = [k] B differs from B for every point B of the twist, since k - 1 is prime to the order
 (`additions_avoid_q`).  If T = -B (possible for points of order 13) the relation cannot hold at all.
 A and C need not be in G1: the pairing of a point of E(F_p) depends only on its part of order r.
 
 The public inputs' term.  As in the BN254 check, e(L, gamma) is a product of constants of GT selected by
-the bits of the inputs, in windows of 8 bits.  Here a constant is stored in T2 form, the six coefficients
-of a with factor (a + w) / (a - w): the program is bound by its cost, not by its size, and a(z) is one
-short dot product.  A window's factor may be multiplied in at any committed step.
+the bits of the inputs, in windows of 8 bits.  Here a constant is stored as the a of its T2 form (a + w) /
+(a - w), and D takes the factor a - w, whose E it is: a(z) - z is one short dot product.  A window's
+factor may be multiplied in at any committed step.
+
+The combination.  The relations are summed as S = S_c + r S_s: S_c is the sum of the committed values'
+relations and the last one, S_s of the others, each by Horner's rule in r2, the low 128 bits of the
+challenge's word as an element (one word, so a product with it needs half the word products).  Each
+relation has its own monomial in r and r2, so if one fails S is not 0 modulo M except with probability
+about (number of relations) / 2^128 per hash query.  S has no parity: Q has all its coefficients.
 
 Fields.  An element is two words (fp.py); a committed element must have the upper half of its second
 word 0 (below 2^384), which the program checks for every element of the witness.
@@ -77,6 +91,7 @@ def folded(k: int = 1, h: int = 2) -> tuple[int, int]:
 
 
 KB = folded()  # bounds of a run value
+R2B = (K128 - 1, 0)  # bounds of the combiner r2: one word below 2^128
 GB = folded(3, 4)  # bounds of a factor g_N, g_D given to a step, and of a(z) +- z
 
 
@@ -171,6 +186,14 @@ class PolyRing:
     def conj_sub(x: poly.Poly, y: poly.Poly) -> poly.Poly:  # x - y, where y(w) = x(-w)
         return poly.sub(x, y)
 
+    @staticmethod
+    def full(a: Sequence[int]) -> poly.Poly:  # an element of F_p12 by its 12 coefficients
+        return poly.trim(list(a))
+
+    @staticmethod
+    def conj_full(a: Sequence[int]) -> poly.Poly:  # its conjugate: w -> -w
+        return poly.trim([c if k % 2 == 0 else -c for k, c in enumerate(a)])
+
 
 class NumRing:
     """F_p, the variable set to z."""
@@ -187,6 +210,12 @@ class NumRing:
     def even(self, a: Sequence[int]) -> int:
         return poly.evaluate(a, self.X * self.X % P)
 
+    def full(self, a: Sequence[int]) -> int:
+        return poly.evaluate(a, self.X)
+
+    def conj_full(self, a: Sequence[int]) -> int:
+        return poly.evaluate(a, -self.X % P)
+
 
 NEG = -(10**9)  # the degree of 0
 
@@ -199,6 +228,7 @@ class DegRing:
     mul = staticmethod(lambda a, b: (max(a[0] + b[0], a[1] + b[1]), max(a[0] + b[1], a[1] + b[0])))
     k = staticmethod(lambda c: (0, NEG))
     even = staticmethod(lambda a: (10, NEG))
+    full = conj_full = staticmethod(lambda a: (10, 11))
 
     @staticmethod
     def conj_sub(x: tuple[int, int], y: tuple[int, int]) -> tuple[int, int]:  # twice the odd part of x
@@ -236,50 +266,51 @@ def relations(
         return R.add(c4, R.mul(R.mul(R.k(Pt[0]), X2), c3)), R.mul(R.k(Pt[1]), X3)
 
     ac = R.even(v['ac'])
-    cp, cm = R.add(ac, X), R.sub(ac, X)  # c' = cp / cm
+    cp = R.add(ac, X)  # E(a_c + w) = c'^-1
     win = v.get('win', {})
     rels = []
-    N, D = cm, cp  # u = c'^-1
+    D, fl = cp, None  # u = E(D) = c'^-1; fl: the last committed value
     if not fixed:
         xb, yb = v['B']
         xq, yq = phi(xb), phi(yb)
         x, y = xq, yq
     for i, kind in enumerate(STEPS):
         if lines_b is not None:
-            N, D = (R.mul(N, N), R.mul(D, D)) if kind == 'D' else (R.mul(N, cm), R.mul(D, cp))
+            D = R.mul(D, D) if kind == 'D' else R.mul(D, cp)
         elif kind == 'D':
             lam = phi(v['lam'][i])
             rels.append(R.sub(R.mul(R.k(2), R.mul(lam, y)), R.mul(R.k(3), R.mul(x, x))))
             x2 = R.sub(R.mul(lam, lam), R.mul(R.k(2), x))
-            N, D = R.mul(N, N), R.mul(D, D)
+            D = R.mul(D, D)
         else:
             lam = phi(v['lam'][i])
             rels.append(R.sub(R.mul(lam, R.sub(xq, x)), R.sub(yq, y)))
             x2 = R.sub(R.sub(R.mul(lam, lam), x), xq)
-            N, D = R.mul(N, cm), R.mul(D, cp)
-        for a in win.get(i, ()):  # times (a + w) / (a - w)
-            g = R.even(a)
-            N, D = R.mul(N, R.add(g, X)), R.mul(D, R.sub(g, X))
+            D = R.mul(D, cp)
+        for a in win.get(i, ()):  # u times (a + w) / (a - w) = E(a - w)
+            D = R.mul(D, R.sub(R.even(a), X))
         if lines_b is not None:
             eb, ob = line(v['P'], phi(lines_b[i][0]), phi(lines_b[i][1]))
         else:
             m = R.sub(R.mul(lam, x), y)  # lambda x - y, the c4 of B's line
             eb, ob = line(v['P'], R.sub(R.k(0), lam), m)
         ec, oc = line(v['C'], phi(lines[i][0]), phi(lines[i][1]))
-        lp = R.mul(R.add(eb, ob), R.add(ec, oc))
-        lm = R.mul(R.sub(eb, ob), R.sub(ec, oc))
-        N, D = R.mul(N, lm), R.mul(D, lp)  # E(l) = conj(l) / l
+        D = R.mul(D, R.mul(R.add(eb, ob), R.add(ec, oc)))  # u times E(l)
         if commit[i]:
-            a = R.even(v['a'][i])
-            rels.append(R.conj_sub(R.mul(N, R.sub(a, X)), R.mul(D, R.add(a, X))))
-            N, D = R.add(a, X), R.sub(a, X)
+            fi = v['f'][i]
+            if fi is None:  # the prover: the value itself, reduced modulo M
+                fi = v['f'][i] = (poly.reduce(D) + [0] * 12)[:12]
+            fl = fi
+            f = R.full(fi)
+            rels.append(R.sub(D, f))
+            D = f
         if not fixed:
             x, y = x2, R.sub(m, R.mul(lam, x2))
     if not fixed:
         xe, ye = end_point(v['B'])
         rels.append(R.sub(x, phi(xe)))
         rels.append(R.sub(y, phi(ye)))
-    rels.append(last_relation(R, v, N, D))
+    rels.append(last_relation(R, v, R.conj_full(fl), D))
     return rels
 
 
@@ -324,14 +355,14 @@ def parities(commit: Sequence[bool] | None = None, fixed: bool = False) -> list[
     return out + ([True] if fixed else [False, False, True])
 
 
-def combine(R: Ring, rels: Sequence[Any], r: int, commit: Sequence[bool] | None = None, fixed: bool = False) -> Any:
-    """S = S_o + r w S_e: S_o and S_e are the sums of the odd and of the even relations by Horner's rule
-    in r^2, so every relation has a power of r of its own, and S is an odd polynomial."""
-    r2 = R.k(r * r % P)
+def combine(R: Ring, rels: Sequence[Any], rw: int, commit: Sequence[bool] | None = None, fixed: bool = False) -> Any:
+    """S = S_o + r S_e: S_o and S_e are the sums of the relations of the committed values (and the last one)
+    and of the others by Horner's rule in r^2, so every relation has a power of r of its own."""
+    r, r2 = R.k(from_mont(rw % P)), R.k(from_mont(rw % K128))  # rw: the challenge's word
     acc = {False: R.k(0), True: R.k(0)}
     for rel, odd in zip(rels, parities(commit, fixed), strict=True):
         acc[odd] = R.add(R.mul(acc[odd], r2), rel)
-    return R.add(acc[True], R.mul(R.mul(R.k(r), R.X), acc[False]))
+    return R.add(acc[True], R.mul(r, acc[False]))
 
 
 def _degrees(commit: Sequence[bool], win: dict[int, int] | None = None) -> list[int]:
@@ -343,7 +374,7 @@ def _degrees(commit: Sequence[bool], win: dict[int, int] | None = None) -> list[
         'C': (0, 0),
         'ac': [0] * 6,
         'lam': [z] * N_STEPS,
-        'a': [[0] * 6] * N_STEPS,
+        'f': [[0] * 12] * N_STEPS,
         'tau': [0] * 6,
         'win': {i: [[0] * 6] * k for i, k in (win or {}).items()},
     }
@@ -353,7 +384,7 @@ def _degrees(commit: Sequence[bool], win: dict[int, int] | None = None) -> list[
 def _shape(commit: Sequence[bool], win: dict[int, int] | None = None) -> tuple[int, int]:
     """The number of relations and the degree of S (`combine` multiplies the even relations by w)."""
     rels = _degrees(commit, win)
-    return len(rels), max(d + (not odd) for d, odd in zip(rels, parities(commit), strict=True))
+    return len(rels), max(rels)
 
 
 def schedule(cap: int) -> list[bool]:
@@ -377,7 +408,7 @@ N_RELS, DEG_S = _shape(COMMIT)
 def q_words(deg: int) -> int:
     """The elements of Q for S of degree deg.  S is odd and M even, so Q is odd: only its coefficients of
     odd degree, up to deg - 12, are written, in chunks of 8 (QCHUNK)."""
-    return -(-((deg - 11) // 2) // 8) * 8
+    return -(-(deg - 11) // 8) * 8
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -461,7 +492,7 @@ def ebytes(xs: Sequence[int]) -> bytes:
 
 def leaf_elems(commit: bool, fixed: bool = False) -> int:
     """lambda (2 elements; none if B is fixed), a (6) if committed."""
-    return (0 if fixed else 2) + 6 * commit
+    return (0 if fixed else 2) + 12 * commit
 
 
 def easy(f: ref.Fp12) -> ref.Fp12:
@@ -620,25 +651,18 @@ class Prover:
         c = residue or ref.residue_witness(fs[-1] * self.tau_consts[self.end_digit(inputs)])
         if c is None:
             return None
-        ci = c.conj()  # c'^-1
-        invs = batch_inv([fs[i] for i in range(N_STEPS) if COMMIT[i]])
-        a: list[Any] = [None] * N_STEPS
-        cpow, j = ci, 0
-        for i, kind in enumerate(STEPS):
-            cpow = cpow.square() if kind == 'D' else cpow * ci
-            if COMMIT[i]:
-                a[i] = compress(fs[i].conj() * invs[j] * cpow)
-                j += 1
-        return {
+        out = {
             'P': nA,
             'B': B,
             'C': C,
             'ac': compress(c),
             'lam': [lam for lam, _ in slopes(B)],
-            'a': a,
+            'f': [None] * N_STEPS,
             'win': {s: [self.tables[(s, w)][self.digit(inputs, w)] for w in wins] for s, wins in self.plan.items()},
             'tau': self.taus[self.end_digit(inputs)],
         }
+        relations(PolyRing, out, self.lines, lines_b=self.lines_b)  # fills in the committed values
+        return out
 
     def seal(self, v: dict[str, Any], inputs: Sequence[int], check: bool = True) -> dict[str, Any]:
         """The witness of the values v, as the integers of its elements: the committed ones, then r, Q (its
@@ -651,16 +675,14 @@ class Prover:
         w: dict[str, Any] = {
             'points': mont([nA[0], nA[1]] + ([] if fixed else [B[0].c0, B[0].c1, B[1].c0, B[1].c1]) + [C[0], C[1]]),
             'ac': mont(v['ac']),
-            'leaves': [slope(i) + (mont(v['a'][i]) if COMMIT[i] else []) for i in range(N_STEPS)],
+            'leaves': [slope(i) + (mont(v['f'][i]) if COMMIT[i] else []) for i in range(N_STEPS)],
             'fixed': fixed,
         }
         t = wbytes(inputs) + ebytes(w['points']) + ebytes(w['ac']) + b''.join(map(ebytes, w['leaves']))
         w['r'] = int.from_bytes(hashlib.sha256(t).digest(), 'big')
         rels = relations(PolyRing, v, self.lines, lines_b=self.lines_b)
-        q, rem = poly.divmod_m(combine(PolyRing, rels, from_mont(w['r']), fixed=fixed))
+        q, rem = poly.divmod_m(combine(PolyRing, rels, w['r'], fixed=fixed))
         ensure(not check or rem == [0] * 12, 'the relations do not hold')
-        ensure(not any(q[0::2]), 'Q is not odd')
-        q = q[1::2]
         ensure(len(q) <= self.n_q, 'Q is longer than its words')
         w['q'] = mont(q + [0] * (self.n_q - len(q)))
         w['z'] = int.from_bytes(hashlib.sha256(wbytes([w['r']]) + ebytes(w['q'])).digest(), 'big')
@@ -676,23 +698,25 @@ class Prover:
 #   zeta; nxpz2 = -xP z^2, xcz2 = xC z^2, xcz2zeta = xC z^2 zeta: the even parts of the lines;
 #   ypz3 = yP z^3, ycz3 = yC z^3: their odd parts; r2 = r^2
 RUN_ANY = ['zeta', 'nxpz2', 'xcz2', 'xcz2zeta', 'ypz3', 'ycz3', 'r2']
-RUN_COMMIT = ['z1', 'z2', 'z4', 'z6', 'z8', 'z10']  # for a(z)
+RUN_COMMIT = [f'z{k}' for k in range(1, 12)]  # for f(z)
 RUN_STEP = RUN_ANY + RUN_COMMIT
-RUN_FIELD = ['cp', 'cm', 'XB', 'YB']  # E(c') = cp / cm at z, and B at zeta: the additions' arguments
+RUN_FIELD = ['cp', 'XB', 'YB']  # E(c') = cp / cm at z, and B at zeta: the additions' arguments
 # used at the end only: the last relation is N pn + D npd; r^4 and z r close the two sums; z^12 .. z^16
 # are read by Q(z); (XE, YE) is -psi(B) at zeta
-END = ['pn', 'npd', 'r4', 'zr', 'z12', 'z14', 'z16', 'XE', 'YE']
-CORE = ('N', 'D', 'se', 'x', 'y')
+END = ['pe', 'po', 'r4', 'r', 'z12', 'XE', 'YE']
+CORE = ('D', 'se', 'x', 'y')
+CORE_LAST = ('fe', 'fo', 'se', 'x', 'y')  # after the last step: its value's even and odd parts at z
 STATE = (*CORE, 'so')
 # with B a fixed point its line is made like delta's (xpz2 = xP z^2, xpz2zeta = xP z^2 zeta), the state is
 # (N, D) and so, and the end has neither the even sum's values nor -psi(B)
 RUN_ANY_FIXED = ['zeta', 'xpz2', 'xpz2zeta', 'xcz2', 'xcz2zeta', 'ypz3', 'ycz3', 'r2']
-RUN_FIELD_FIXED = ['cp', 'cm']
-END_FIXED = ['pn', 'npd', 'z12', 'z14', 'z16']
-CORE_FIXED = ('N', 'D')
+RUN_FIELD_FIXED = ['cp']
+END_FIXED = ['pe', 'po', 'z12']
+CORE_FIXED = ('D',)
+CORE_LAST_FIXED = ('fe', 'fo')
 # the bounds of the loop state: every step takes it within them and gives it back within them
 RAW = lambda h: (RHO - 1, folded(1, h)[1])  # a value left as its reduction gives it: any first word below rho
-B_STATE = {'N': GB, 'D': GB, 'se': RAW(8), 'x': folded(1, 3), 'y': folded(1, 3), 'so': RAW(2), 'qz': KB}
+B_STATE = {'D': GB, 'fe': KB, 'fo': KB, 'se': RAW(8), 'x': folded(1, 3), 'y': folded(1, 3), 'so': RAW(2), 'qz': KB}
 ZP = (1, 2, 4, 6, 8, 10)
 
 
@@ -724,6 +748,8 @@ class PairingCheck:
         self.data = [[to_mont(a % P) for cf in cfs(i) for a in (cf.c0, cf.c1)] for i in range(N_STEPS)]
         self.CORE = CORE_FIXED if fixed else CORE
         self.STATE = (*self.CORE, 'so')
+        self.CORE_LAST = CORE_LAST_FIXED if fixed else CORE_LAST
+        self.STATE_LAST = (*self.CORE_LAST, 'so')
         self.RUN_ANY = RUN_ANY_FIXED if fixed else RUN_ANY
         self.RUN_STEP = self.RUN_ANY + RUN_COMMIT
         self.RUN_FIELD = RUN_FIELD_FIXED if fixed else RUN_FIELD
@@ -734,15 +760,15 @@ class PairingCheck:
         self.run_rest = self.RUN_FIELD + [f'in{i}' for i in self.ins]
         self.run = self.RUN_STEP + self.run_rest
         be = self.be
-        self.az_b: list[tuple[int, int]] = []
+        self.az_b: tuple[int, int] = (0, 0)
         self.AZ = be.function('AZ', [[wide(4), wide(2)], wide(6)], self.az_body)
-        self.steps: dict[tuple[str, bool, bool], Any] = {}
+        self.steps: dict[tuple[str, bool, bool, bool], Any] = {}
         for key in sorted({self.fn_of(k) for k in range(N_STEPS)}):
-            kind, commit, g = key
+            kind, commit, g, last = key
             st = self.state_shape(run_rest=False, commit=commit)
             nd = wide(len(self.data[0]))
-            args = [wide(4), nd] if kind == 'A' and not fixed else [wide(2), nd] if g else nd
-            name = f'STEP_{kind}' + ('G' if kind == 'D' and g else '') + ('' if commit else '_')
+            args = [wide(3), nd] if kind == 'A' and not fixed else [E('', 512, 0), nd] if g else nd
+            name = f'STEP_{kind}' + ('G' if kind == 'D' and g else '') + ('' if commit else '_') + ('E' if last else '')
             lf = leaf_shape(commit, fixed)
             self.steps[key] = be.function(name, [st if lf is None else [st, lf], args], self.step_body(*key))
         self.QCHUNK = be.function('QCHUNK', [[wide(2), wide(7)], wide(8)], self.qchunk_body)
@@ -757,9 +783,9 @@ class PairingCheck:
             return [[w for x in xs[:4] for w in x], [w for x in xs[4:] for w in x]]
         return [xs[:4], xs[4:]]
 
-    def fn_of(self, k: int) -> tuple[str, bool, bool]:
-        """(kind, commit, takes g_N and g_D) of step k's function."""
-        return STEPS[k], COMMIT[k], STEPS[k] == 'A' or k in self.prover.plan
+    def fn_of(self, k: int) -> tuple[str, bool, bool, bool]:
+        """(kind, commit, takes a factor g, is the last step) of step k's function."""
+        return STEPS[k], COMMIT[k], STEPS[k] == 'A' or k in self.prover.plan, k == N_STEPS - 1
 
     # values with their bounds
     def U(self, e: Term) -> W:
@@ -771,6 +797,14 @@ class PairingCheck:
 
     def one(self) -> W:
         return self.fp.const(1)
+
+    def low_word(self, w: Val) -> W:
+        """The low 128 bits of a word as an element (X1 = 0): the combiner of the relations, a bijection of a
+        random 128-bit value, which needs half the products of a whole element."""
+        be = self.be
+        if not self.sym:
+            return W((w.e % K128, 0), *R2B)
+        return W(be.pair(be.pair(be.const(128, 0), be.sub(w.e, 'I', 128)), be.word(0)), *R2B)
 
     def fits(self, v: W, b: tuple[int, int], what: str) -> W:
         ensure(
@@ -814,8 +848,8 @@ class PairingCheck:
 
     # functions
     def az_body(self, accs: Any) -> Term:
-        """Body of AZ: (a as 4 + 2 elements, (z, z^2, z^4 .. z^10)) -> (a(z) + z, a(z) - z), the numerator and
-        denominator of (a + w) / (a - w) at z."""
+        """Body of AZ: (a as 4 + 2 elements, (z, z^2, z^4 .. z^10)) -> a(z) - z, the value at z of a - w,
+        whose E is (a + w) / (a - w)."""
         fp = self.fp
         a, zp = accs
         a = [self.U(w) for w in a[0] + a[1]]
@@ -823,40 +857,31 @@ class PairingCheck:
         az = fp.dot([(a[k], zp[k]) for k in range(1, 6)], plus=[a[0]])
 
         def body(v):
-            out = [fp.lin([v[0], v[1]]), fp.lin([v[0]], [v[1]])]
-            self.az_b = [(o.b0, o.b1) for o in out]
-            for o in out:
-                self.fits(o, GB, 'a(z) +- z')
+            out = fp.lin([v[0]], [v[1]])
+            self.az_b = (out.b0, out.b1)
+            self.fits(out, GB, 'a(z) - z')
             return fp.pack(out)
 
         return fp.scope([az, zp[0]], body)
 
-    def az(self, a: Any, zp: Any) -> list[W]:
-        """(a(z) + z, a(z) - z) by AZ, for a an accessor of 6 elements or a selected constant."""
-        be = self.be
-        out = be.call(self.AZ, [a, zp])
-        if self.sym:
-            return [W(be.sub(out, 'O', 512), *self.az_b[0]), W(be.sub(out, 'I', 512), *self.az_b[1])]
-        return [W(out[0], *self.az_b[0]), W(out[1], *self.az_b[1])]
-
     def qchunk_body(self, accs: Any) -> Term:
-        """Body of QCHUNK: ((qz, z^16), (z^2 .. z^14)), 8 elements of Q -> qz z^16 + their polynomial at z^2."""
-        ((qz, z16), zp), q = accs
+        """Body of QCHUNK: ((qz, z^8), (z .. z^7)), 8 elements of Q -> qz z^8 + their polynomial at z."""
+        ((qz, z8), zp), q = accs
         out = self.fp.dot(
-            [(self.K(qz, B_STATE['qz']), self.K(z16))] + [(self.U(q[k]), self.K(zp[k - 1])) for k in range(1, 8)],
+            [(self.K(qz, B_STATE['qz']), self.K(z8))] + [(self.U(q[k]), self.K(zp[k - 1])) for k in range(1, 8)],
             plus=[self.U(q[0])],
         )
         self.fits(out, B_STATE['qz'], 'qz')
         return self.be.seq(self.topz(q), out.e)
 
     def q_value(self, q: Any, run: dict[str, W]) -> Term:
-        """Q'(z^2) for Q in chunks of 8 elements, by QCHUNK from the top chunk down."""
+        """Q(z) for Q in chunks of 8 elements, by QCHUNK from the top chunk down."""
         be = self.be
         qz = self.fp.const(0).e
         for ch in reversed(q):
             ensure(len(ch) == 8, 'Q is read in chunks of 8 elements')
-            zs = [run[f'z{k}'].e for k in range(2, 16, 2)]
-            qz = be.call(self.QCHUNK, [[[qz, run['z16'].e], zs], be.subtree(ch) if self.sym else ch])
+            zs = [run[f'z{k}'].e for k in range(1, 8)]
+            qz = be.call(self.QCHUNK, [[[qz, run['z8'].e], zs], be.subtree(ch) if self.sym else ch])
         return qz
 
     def challenges(self, h: Any, q: Any, rz: Any) -> list[Term]:
@@ -873,18 +898,19 @@ class PairingCheck:
     def run_shape(self, commit: bool = True) -> Shape:
         return [wide(len(self.RUN_ANY)), wide(len(RUN_COMMIT))] if commit else wide(len(self.RUN_ANY))
 
-    def core_shape(self, commit: bool = True) -> Shape:
-        return [wide(len(self.CORE)), E('', 512, 0)] if commit else wide(len(self.CORE))
+    def core_shape(self, commit: bool = True, last: bool = False) -> Shape:
+        core = self.CORE_LAST if last else self.CORE
+        return [wide(len(core)), E('', 512, 0)] if commit else wide(len(core))
 
     def rest_shape(self) -> Shape:
         return wide(len(self.RUN_FIELD)) + wordshape(len(self.ins))
 
-    def state_shape(self, run_rest: bool = True, commit: bool = True) -> Shape:
+    def state_shape(self, run_rest: bool = True, commit: bool = True, last: bool = False) -> Shape:
         if run_rest:
-            return [[self.core_shape(), E('', SHA_CTX_W, 0)], [self.run_shape(), self.rest_shape()]]
+            return [[self.core_shape(last=last), E('', SHA_CTX_W, 0)], [self.run_shape(), self.rest_shape()]]
         return [self.core_shape(commit), self.run_shape(commit)]
 
-    def step_body(self, kind: str, commit: bool, has_g: bool) -> Any:
+    def step_body(self, kind: str, commit: bool, has_g: bool, last: bool) -> Any:
         """Body of a step function: (((state, run values), leaf), args) -> state; args are the step's line
         constants of delta, after (xB, yB, g_N, g_D) at an addition or (g_N, g_D) at a doubling with
         factors.  With B fixed: its line constants come before delta's, an addition takes (g_N, g_D) only,
@@ -914,20 +940,24 @@ class PairingCheck:
             c['dd'] = [U(w) for w in data]
             if commit:
                 c['a'] = [U(w) for w in aw]
-                c['zp'] = [K(run[f'z{k}']) for k in ZP]
+                c['zp'] = [K(run[f'z{k}']) for k in range(1, 12)]
             for nm in self.RUN_ANY:
-                c[nm] = K(run[nm])
+                c[nm] = K(run[nm], R2B if nm == 'r2' else KB)
             if add and not fixed:
                 c['xq'], c['yq'] = K(g[0]), K(g[1])
-                c['gn'], c['gd'] = K(g[2], GB), K(g[3], GB)
+                c['gd'] = K(g[2], GB)
             elif has_g:
-                c['gn'], c['gd'] = K(g[0], GB), K(g[1], GB)
+                c['gd'] = K(g, GB)
 
             def first(c):
                 out = [] if fixed else [dot([(c['l'][1], c['zeta'])], plus=[c['l'][0]])]  # lambda at zeta
-                if commit:
+                if commit:  # the committed value at z, or its even and odd parts at the last step
                     a, zp = c['a'], c['zp']
-                    out.append(dot([(a[k], zp[k]) for k in range(1, 6)], plus=[a[0]]))
+                    if last:
+                        out.append(dot([(a[k], zp[k - 1]) for k in range(2, 12, 2)], plus=[a[0]]))
+                        out.append(dot([(a[k], zp[k - 1]) for k in range(1, 12, 2)]))
+                    else:
+                        out.append(dot([(a[k], zp[k - 1]) for k in range(1, 12)], plus=[a[0]]))
                 return out + ([lin([c['xq']], [c['x']])] if add and not fixed else [])
 
             def second(c):
@@ -939,9 +969,6 @@ class PairingCheck:
                         if add
                         else dot([(lam, lam), (c['x'], fp.const(-2))])
                     )
-                if commit:
-                    az, z = c['az'], c['zp'][0]
-                    out += [lin([az, z]), lin([az], [z]), lin([], [az, z])]  # a + z, a - z, -(a + z)
                 return out
 
             def fixed_line(c, x, xzeta, dd):
@@ -961,12 +988,13 @@ class PairingCheck:
                     fixed_line(c, 'xcz2', 'xcz2zeta', c['dd']),
                 ]
 
-            names1 = ([] if fixed else ['lam']) + (['az'] if commit else []) + (['dx'] if add and not fixed else [])
-            names2 = ([] if fixed else ['x2']) + (['azp', 'azm', 'nazp'] if commit else [])
+            fv = (['fe', 'fo'] if last else ['fz']) if commit else []
+            names1 = ([] if fixed else ['lam']) + fv + (['dx'] if add and not fixed else [])
+            names2 = [] if fixed else ['x2']
             steps: list[Any] = []
             if names1:
                 steps.append(('push', names1, first))
-            drop = ([] if fixed else ['l']) + (['a'] if commit else [])
+            drop = ([] if fixed else ['l']) + (['a', 'zp'] if commit else [])
             if drop:
                 steps.append(('drop', drop))
             if names2:
@@ -976,15 +1004,14 @@ class PairingCheck:
             def final(c, _):
                 ev, od = [c['eb'], c['ec']], [c['ypz3'], c['ycz3']]
                 Lp = dot([(lin([ev[0], od[0]]), lin([ev[1], od[1]]))])
-                Lm = dot([(lin([ev[0]], [od[0]]), lin([ev[1]], [od[1]]))])
                 # a value whose every later product is with a folded value is left as its reduction gives it
                 raw = lambda terms, **k: dot(terms, fold=False, **k)
                 if add:
-                    N2, D2 = raw([(c['N'], c['gn'])]), raw([(c['D'], c['gd'])])
+                    D2 = raw([(c['D'], c['gd'])])
                 else:
-                    N2, D2 = raw([(c['N'], c['N'])]), raw([(c['D'], c['D'])])
+                    D2 = raw([(c['D'], c['D'])])
                     if has_g:
-                        N2, D2 = raw([(N2, c['gn'])]), raw([(D2, c['gd'])])
+                        D2 = raw([(D2, c['gd'])])
                 rest = []  # the even sum and the next point
                 if not fixed:
                     lam, x, y, x2 = c['lam'], c['x'], c['y'], c['x2']
@@ -994,14 +1021,13 @@ class PairingCheck:
                     else:  # 2 lam y - 3 x^2
                         se2 = raw([(c['se'], c['r2']), (lam, lin([y, y])), (x, lin([], [x, x, x]))])
                     rest = [se2, x2, y2]
-                last = raw if commit else dot
-                Nn, Dn = last([(N2, Lm)]), last([(D2, Lp)])
-                if commit:  # N (a - z) - D (a + z), then N, D = a + z, a - z
-                    so2 = raw([(c['so'], c['r2']), (Nn, c['azm']), (Dn, c['nazp'])])
-                    outs = [c['azp'], c['azm'], *rest, so2]
+                if commit:  # D^2 l - f, then D = f
+                    fz = [c['fe'], c['fo']] if last else [c['fz']]
+                    so2 = raw([(c['so'], c['r2']), (D2, Lp)], minus=fz)
+                    outs = [*fz, *rest, so2]
                 else:
-                    outs = [Nn, Dn, *rest]
-                for nm, v in zip(self.STATE, outs):
+                    outs = [dot([(D2, Lp)]), *rest]
+                for nm, v in zip(self.STATE_LAST if last else self.STATE, outs):
                     self.fits(v, B_STATE[nm], nm)
                 return fp.pack([outs[:-1], outs[-1]] if commit else outs)
 
@@ -1015,7 +1041,7 @@ class PairingCheck:
         the step commits nothing), which are put back.  data: the step's line constants, if given (an
         accessor), else constants here."""
         be = self.be
-        kind, commit, has_g = key = self.fn_of(k)
+        kind, commit, has_g, _ = key = self.fn_of(k)
         if data is None:
             data = (
                 be.words_const([w for x in self.data[k] for w in split(x)])
@@ -1032,18 +1058,10 @@ class PairingCheck:
         if not has_g:
             out = be.call(fn, [env, data])
         else:
-            base = ('cm', 'cp') if kind == 'A' else ()  # u times c'^-1 = cm / cp at an addition
-            if k in self.prover.plan:
-                g = self.win_factors(k, run, base)
-                g = [g] if self.sym else g
-            else:
-                g = [run[nm] for nm in base]
+            base = ('cp',) if kind == 'A' else ()  # u times c'^-1 = E(cp) at an addition
+            g = self.win_factors(k, run, base) if k in self.prover.plan else run['cp']
             q = [run['XB'], run['YB']] if kind == 'A' and not self.fixed else []
-            if self.sym:
-                args = [q, *g] if q and len(g) == 1 else q + g
-                args = args[0] if len(args) == 1 else args
-            else:
-                args = q + g
+            args = [*q, g] if q else g
             out = be.call(fn, [env, [args, data]])
         if leaf is None:
             h2 = h
@@ -1065,9 +1083,8 @@ class PairingCheck:
         return vs[0]
 
     def win_factors(self, s: int, run: dict[str, Term], base: Sequence[str]) -> Term:
-        """(g_N, g_D) at step s: base (the names of the run values of a numerator and a denominator, or
-        none) times prod (a(z) + z) and prod (a(z) - z) over the step's windows, each a selected from its
-        table by its digit.  Computed in an environment of its own: the inputs, the powers of z, the base."""
+        """g at step s: base (the name of a run value, or none) times prod (a(z) - z) over the step's
+        windows, each a selected from its table by its digit.  Computed in an environment of its own: the inputs, the powers of z, the base."""
         fp, be = self.fp, self.be
         wins = self.prover.plan[s]
         vals: list[Any] = [[Val(run[f'in{i}'], WORD_MAX) for i in self.ins], [self.K(run[f'z{k}']) for k in ZP]]
@@ -1086,15 +1103,8 @@ class PairingCheck:
             steps = [('push', ['g'], lambda c: [[one(c, win) for win in wins]])]
 
             def final(c, _):
-                def half(v, k):
-                    e = be.sub(v.e, 'OI'[k], 512) if self.sym else v.e[k]
-                    return W(e, *self.az_b[k])
-
-                out = []
-                for k in range(2):
-                    v = self.prod([half(g, k) for g in c['g']] + ([c['b'][k]] if base else []))
-                    out.append(self.fits(v, GB, 'window factors'))
-                return fp.pack(out)
+                v = self.prod([W(g.e, *self.az_b) for g in c['g']] + ([c['b'][0]] if base else []))
+                return fp.pack(self.fits(v, GB, 'window factors'))
 
             return chain(fp, c, steps, final)  # type: ignore[arg-type]
 
@@ -1110,7 +1120,7 @@ class PairingCheck:
         shape = self.state_shape()
         state_w = sum(e.w for e in flat(shape))
         e = state0
-        bodies: dict[tuple[str, bool, bool], E] = {}
+        bodies: dict[tuple[str, bool, bool, bool], E] = {}
         for k in range(N_STEPS):
             commit = COMMIT[k]
             w = 512 * leaf_elems(commit, self.fixed)
@@ -1208,8 +1218,9 @@ class PairingCheck:
             zp = [c[zn(k)].e for k in ZP]
             return Val(be.call(self.AZ, [a, be.pack(zp) if self.sym else zp]), 0)
 
-        def halves(v):
-            return [W(be.sub(v.e, 'OI'[k], 512) if self.sym else v.e[k], *self.az_b[k]) for k in range(2)]
+        def acz(c):
+            a = c['ac'][0] + c['ac'][1]
+            return dot([(a[k], c[zn(2 * k)]) for k in range(1, 6)], plus=[a[0]])
 
         sq = lambda a: lambda c: dot([(c[a], c[a])])
         mu = lambda a, b: lambda c: dot([(c[a], c[b])])
@@ -1217,12 +1228,9 @@ class PairingCheck:
         layers = [
             [('z2', sq('z'))],
             [('z3', mu('z2', 'z')), ('z4', sq('z2'))],
-            [('z6', sq('z3')), ('z7', mu('z4', 'z3')), ('z8', sq('z4'))],
-            [('z10', mu('z4', 'z6')), ('z12', sq('z6')), ('z14', mu('z6', 'z8')), ('z16', sq('z8'))],
+            [('z5', mu('z4', 'z')), ('z6', sq('z3')), ('z7', mu('z4', 'z3')), ('z8', sq('z4'))],
+            [('z9', mu('z8', 'z')), ('z10', mu('z4', 'z6')), ('z11', mu('z8', 'z3')), ('z12', sq('z6'))],
         ]
-        ac_sub = lambda c: (
-            be.subtree([[v.e for v in g] for g in c['ac']]) if self.sym else [[v.e for v in g] for g in c['ac']]
-        )
         pA = lambda c: c['p'][:2]
         pC = lambda c: c['p'][-2:]
         values: list[tuple[str, Any]] = [
@@ -1239,17 +1247,20 @@ class PairingCheck:
                 ('XB', lambda c: dot([(c['p'][3], c['zeta'])], plus=[c['p'][2]])),
                 ('YB', lambda c: dot([(c['p'][5], c['zeta'])], plus=[c['p'][4]])),
                 ('r4', lambda c: dot([(c['r2'], c['r2'])])),
-                ('zr', lambda c: dot([(c['z'], c['r'])])),
                 ('nxpz2', lambda c: dot([(pA(c)[0], c['z2'], -1)])),
             ]
         by_name = dict(values)
         if fixed:
             order = ['xcz2', 'xpz2', 'A1', 'ypz3', 'ycz3', 'tt']
         else:
-            order = ['xcz2', 'XB', 'YB', 'r4', 'zr', 'A1', 'ypz3', 'ycz3', 'nxpz2', 'tt']
+            order = ['xcz2', 'XB', 'YB', 'r4', 'A1', 'ypz3', 'ycz3', 'nxpz2', 'tt']
         steps = (
             [
-                ('push', ['z', 'r'], lambda c: [fp.normalize(fp.from_word(w)) for w in c['rz']]),
+                (
+                    'push',
+                    ['z', 'r', 'r2'],
+                    lambda c: [fp.normalize(fp.from_word(w)) for w in c['rz']] + [self.low_word(c['rz'][1])],
+                ),
                 ('drop', ['rz']),
                 ('check', self.on_curve),
             ]
@@ -1257,12 +1268,11 @@ class PairingCheck:
             + [
                 (
                     'push',
-                    ['zeta', 't1', 'cc', 'r2'],
+                    ['zeta', 't1', 'cc'],
                     lambda c: [
                         lin([c['z6']], [self.one()]),
                         lc([(c[zn(k)], g) for k, g in poly.FROB_W]),
-                        az_of(c, ac_sub(c)),
-                        dot([(c['r'], c['r'])]),
+                        acz(c),
                     ],
                 ),
                 ('push', order, layer([(n, by_name[n]) for n in order])),
@@ -1270,35 +1280,39 @@ class PairingCheck:
         )
 
         def final(c, checks):
-            cp, cm = halves(c['cc'])
-            atp, atm = halves(c['tt'])
+            cp = lin([c['cc'], c['z']])
+            atm = W(c['tt'].e, *self.az_b)
+            atp = lin([atm, c['z'], c['z']])
             vals = {nm: c[zn(int(nm[1:]))] for nm in self.run if nm[0] == 'z' and nm[1:].isdigit()}
             vals.update({nm: c[nm] for nm in self.run if nm in c and nm not in vals})
             vals.update({f'in{i}': c['in'][i] for i in self.ins})
-            vals.update(xcz2zeta=dot([(c['xcz2'], c['zeta'])]), cp=cp, cm=cm)
+            vals.update(xcz2zeta=dot([(c['xcz2'], c['zeta'])]), cp=cp)
             if fixed:
                 vals.update(xpz2zeta=dot([(c['xpz2'], c['zeta'])]))
             run = []
             for nm in self.run:
                 v = vals[nm]
                 if not nm.startswith('in'):
-                    b = GB if nm in ('cp', 'cm') else KB
+                    b = GB if nm == 'cp' else KB
                     if v.b0 > b[0] or v.b1 > b[1]:  # a sum: reduced once here, for the bounds of every step
                         v = fp.normalize(v)
                     self.fits(v, b, f'run value {nm}')
                 run.append(v)
-            # u = c'^-1 = cm / cp; with a variable B the even sum and the point (B at zeta); the odd sum
-            start = [cm, cp] + ([] if fixed else [fp.const(0), c['XB'], c['YB']]) + [fp.const(0)]
+            # u = E(D) = c'^-1 for D = cp; with a variable B the even sum and the point (B at zeta); the odd sum
+            start = [vals['cp'] if vals['cp'].b0 <= GB[0] else fp.normalize(cp)]
+            start += ([] if fixed else [fp.const(0), c['XB'], c['YB']]) + [fp.const(0)]
             for nm, v in zip(self.STATE, start, strict=True):
                 self.fits(v, B_STATE[nm], f'initial bound: {nm}')
             start = [start[:-1], start[-1]]
             # the last relation N pn - D pd: pi(c'^-1) / tau, numerator and denominator
             endv = {nm: c[zn(int(nm[1:]))] for nm in self.END if nm[0] == 'z' and nm[1:].isdigit()}
-            endv['pn'] = dot([(lin([c['A1']], [c['t1']]), atm)])
-            endv['npd'] = dot([(lin([c['A1'], c['t1']]), atp, -1)])
+            # N pn + D npd for N = fe - fo, D = fe + fo: fe (pn + npd) + fo (npd - pn)
+            pn, npd = (lin([c['A1']], [c['t1']]), atm), (lin([c['A1'], c['t1']]), atp, -1)
+            endv['pe'] = dot([pn, npd])
+            endv['po'] = dot([npd, (*pn, -1)])
             if not fixed:
                 xe, ye = ref.PSI_X, -ref.PSI_Y
-                endv.update(r4=c['r4'], zr=c['zr'])
+                endv.update(r4=c['r4'], r=c['r'])
                 endv['XE'] = at_zeta_conj(c, c['p'][2], c['p'][3], xe)
                 endv['YE'] = at_zeta_conj(c, c['p'][4], c['p'][5], ye)
             end = [endv[nm] for nm in self.END]
@@ -1334,26 +1348,29 @@ class PairingCheck:
         dot, lin, K = fp.dot, fp.lin, self.K
         (st, h), run = state
         runv = {
-            nm: K(w, GB if nm in ('cp', 'cm') else KB) for nm, w in zip(self.run, flat(run)) if not nm.startswith('in')
+            nm: K(w, GB if nm == 'cp' else R2B if nm == 'r2' else KB)
+            for nm, w in zip(self.run, flat(run))
+            if not nm.startswith('in')
         }
         runv.update({nm: K(w) for nm, w in zip(self.END, end)})
         ensure(len(q) * 8 == self.prover.n_q, 'the chunks of Q')
         qz = self.q_value(q, runv)
-        c: dict[str, Any] = {nm: K(w, B_STATE[nm]) for nm, w in zip(self.STATE, flat(st), strict=True)}
+        c: dict[str, Any] = {nm: K(w, B_STATE[nm]) for nm, w in zip(self.STATE_LAST, flat(st), strict=True)}
         c['qz'] = K(qz, B_STATE['qz'])
-        c.update({nm: runv[nm] for nm in (*self.END, 'r2', 'z1', 'z6')})
+        c.update({nm: runv[nm] for nm in (*self.END, 'r2', 'z6')})
 
         def s_at_z(c):
-            if self.fixed:  # the odd sum with the last relation: there is no even one
-                return dot([(c['so'], c['r2']), (c['N'], c['pn']), (c['D'], c['npd'])])
-            # the even sum with the two relations of the G2 check, the odd one with the last relation
+            last = [(c['so'], c['r2']), (c['fe'], c['pe']), (c['fo'], c['po'])]
+            if self.fixed:  # the sum of the committed values' relations with the last one: there is no other
+                return dot(last)
+            # the slopes' sum with the two relations of the G2 check, the other with the last relation
             se = dot([(c['se'], c['r4']), (c['x'], c['r2']), (c['XE'], c['r2'], -1)], plus=[c['y']], minus=[c['YE']])
-            return dot([(c['so'], c['r2']), (c['N'], c['pn']), (c['D'], c['npd']), (se, c['zr'])])
+            return dot([*last, (se, c['r'])])
 
-        def minus_zm(c):  # -z M(z) = z (2 z^6 - z^12 - 2)
-            return dot([(c['z1'], lin([c['z6'], c['z6']], [c['z12'], fp.const(2)]))])
+        def minus_m(c):  # -M(z) = 2 z^6 - z^12 - 2
+            return lin([c['z6'], c['z6']], [c['z12'], fp.const(2)])
 
-        steps = [('let', ['s', 'nzm'], lambda c: [s_at_z(c), minus_zm(c)], [*self.STATE, *self.END, 'r2', 'z1', 'z6'])]
+        steps = [('let', ['s', 'nzm'], lambda c: [s_at_z(c), minus_m(c)], [*self.STATE_LAST, *self.END, 'r2', 'z6'])]
 
         def check(c, _):
             return fp.zero_check(dot([(c['qz'], c['nzm'])], plus=[c['s']], fold=False)).e
@@ -1382,7 +1399,7 @@ class PairingCheck:
             qa = be.witness(Q_NAME, q_type(n_q), 512 * n_q)
             out = be.with_env(
                 be.pack([st, be.subtree(end), qa, be.subtree(rza)]),
-                [self.state_shape(), wide(len(self.END)), qshape, wordshape(2)],
+                [self.state_shape(last=True), wide(len(self.END)), qshape, wordshape(2)],
                 lambda a: self.final(a[0], a[1], [a[2]] if n_q == 8 else a[2], a[3]),
             )
             parts.update(loop=st.c, final=out.c - st.c)
@@ -1403,10 +1420,10 @@ Q_NAME = 'wq'
 
 
 def leaf_shape(commit: bool, fixed: bool = False) -> Shape | None:
-    """(lambda, a): a (4 + 2 elements) if committed.  With B fixed: a alone, or no leaf (None)."""
+    """(lambda, f): f (8 + 4 elements) if committed.  With B fixed: f alone, or no leaf (None)."""
     if fixed:
-        return [wide(4), wide(2)] if commit else None
-    return [wide(2)] + ([[wide(4), wide(2)]] if commit else [])
+        return [wide(8), wide(4)] if commit else None
+    return [wide(2)] + ([[wide(8), wide(4)]] if commit else [])
 
 
 def _T(n: int) -> str:
@@ -1415,8 +1432,8 @@ def _T(n: int) -> str:
 
 def leaf_type(commit: bool, fixed: bool = False) -> str:
     if fixed:
-        return f'({_T(4)} * {_T(2)})'
-    return Tbalanced([_T(2)] + ([f'({_T(4)} * {_T(2)})'] if commit else []))
+        return f'({_T(8)} * {_T(4)})'
+    return Tbalanced([_T(2)] + ([f'({_T(8)} * {_T(4)})'] if commit else []))
 
 
 def q_type(n_q: int) -> str:
@@ -1441,8 +1458,8 @@ def _split(w: dict[str, Any]) -> tuple[Any, Any, Any, Any]:
 
     def leaf(k, lf):
         if fixed:
-            return [lf[:4], lf[4:6]] if COMMIT[k] else None
-        return [lf[:2]] + ([[lf[2:6], lf[6:8]]] if COMMIT[k] else [])
+            return [lf[:8], lf[8:12]] if COMMIT[k] else None
+        return [lf[:2]] + ([[lf[2:10], lf[10:14]]] if COMMIT[k] else [])
 
     qs = [w['q'][i : i + 8] for i in range(0, len(w['q']), 8)]
     return w['points'], [w['ac'][:4], w['ac'][4:]], [leaf(k, lf) for k, lf in enumerate(w['leaves'])], qs

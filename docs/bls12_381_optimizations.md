@@ -1,15 +1,15 @@
 # BLS12-381: where the cost goes and how to cut it
 
-The BLS12-381 Groth16 verifier (`groth/bls12_381/`) costs 157.1 M mWU for one public input before padding, 3.3 times the BN254 verifier (47.7 M). Its first version cost 209.4 M. This document records what brought it down, what could still be done, and what was considered and rejected.
+The BLS12-381 Groth16 verifier (`groth/bls12_381/`) costs 142.9 M mWU for one public input before padding, 3.0 times the BN254 verifier (47.7 M). Its first version cost 209.4 M. This document records what brought it down, what could still be done, and what was considered and rejected.
 
 ## Result so far
 
 | | first version | now |
 |---|---:|---:|
-| cost before padding | 209,391,157 mWU | 157,147,022 mWU |
-| padding | 250 blocks (128 kB) | 134 blocks (68.6 kB) |
-| cost with padding | 217,312,757 mWU | 161,393,086 mWU |
-| the input's weight | about 217.6 kWU | about 161.8 kWU |
+| cost before padding | 209,391,157 mWU | 142,876,391 mWU |
+| padding | 250 blocks (128 kB) | 61 blocks (31.2 kB) |
+| cost with padding | 217,312,757 mWU | 144,807,847 mWU |
+| the input's weight | about 217.6 kWU | about 144.9 kWU |
 | one multiplication | 118,024 mWU | 96,561 mWU |
 | one sum of two elements | 18,305 mWU | 5,030 mWU |
 | one difference | 25,414 mWU | 11,193 mWU |
@@ -23,6 +23,8 @@ Each change, in the order it was made:
 | one reduction less per step: λ x − y joins the products that use it (item 9) | 166.0 M |
 | column 2 copied once in the reduction (item 5), no fold where it is not needed (item 10) | 158.0 M |
 | a subtracted term becomes a product with a negated operand (item 11) | 157.1 M |
+| one value per step instead of the torus fraction N / D (item 14) | 144.7 M |
+| a one-word combiner (item 8) | 142.9 M |
 
 All of it is checked by `tests/test_bls_fp.py` (every operation against the numeric model, cost equal to the prediction) and `tests/test_bls_groth16.py` (the whole verifier in the harness, with its rejections and the padded run).
 
@@ -97,11 +99,11 @@ A reduction that divides by ρ once instead of twice is 10 operations shorter, a
 
 ## The pairing check
 
-### 8. A one-word random combiner: open
+### 8. A one-word random combiner: done
 
-**Saving: about 1.2 M mWU (under 1%).**
+**Saved: 1.8 M mWU.**
 
-Each step multiplies two running sums by r², the challenge that combines the relations. Any fixed bijection of a random value serves, so r² can be a raw 128-bit word instead of a field element: the term is 2 word products instead of 4. The soundness error becomes about (number of relations) / 2^128, and the prover's combination of the relations has to change with it.
+Each step multiplies a running sum by the combiner of the relations. It is now r2, the low 128 bits of the challenge's word taken as an element (X1 = 0), so the term is 2 word products instead of 4. The two sums are joined by the full challenge r: S = S_c + r S_s. Every relation keeps a monomial of its own in (r, r2); for a fixed r2 the 128 high bits of r are still uniform, so a false relation survives with probability about (number of relations) / 2^128 per hash query.
 
 ### 9. One reduction less per step: done
 
@@ -123,7 +125,21 @@ A subtracted term negates three columns in both lanes and adds a constant to eac
 
 ### 12. The public input's windows: open
 
-The public input costs about 14 M mWU (9%): for each of its 31 windows, a table constant evaluated at z (263 k mWU) and two products. Wider windows mean fewer of them and larger tables in the program text; the BN254 verifier has the same structure. Not explored.
+The public input costs about 11.8 M mWU (8%) after item 14: 382 k mWU for each of its 31 windows, a table constant evaluated at z (258 k) and one product. Measured: a 184-bit signal (`--signal-bits 184`, 22 windows) costs 3.4 M less. Wider windows would mean fewer of them, but the tables grow as 2^w: 10-bit windows save about 2.3 M and make the program text about four times larger (30 MB), with the generator and `deploy compile` slower in proportion. A window's factor cannot take fewer than its six coefficients: E(a - w) is all that matters, and a - w is the cheapest element with that E.
+
+### 14. One value per step: done
+
+**Saved: 12.5 M mWU (8%) on Groth16, 11.2 M on fflonk's pairing check.**
+
+The check is on u = E(D) in the torus. The BN254 check carries u as a fraction N / D with N(w) = D(-w), so that a committed value is the six coefficients of a in u = (a + w) / (a - w); the steps compute both N and D, and every line at z and at -z. On BN254 the spend is bound by its bytes, and the six words saved per commitment paid for it. Here it is bound by its cost.
+
+The steps now carry D alone: D' = D² l_B l_C, times a_c + w at an addition and a - w for a window factor, whose E are c'^-1 and the factor. A committed value is D itself, twelve coefficients, and its relation is D' - f. Only the end needs conj(D): the last step is committed, and evaluates its value's even and odd parts at z apart, so that conj(D)(z) is their difference. The end asks that P = D (π(a_c) + t)(a_τ + w) be in F_p6, conj(P) - P = 0: that is E(P) = 1, the old last relation. P cannot be 0 (each line has the constant term y_P w³, and a ± w is not 0 for a in F_p6), and E(P) = 1 then gives the residue relation as before.
+
+A step without a commitment computes 9 reductions instead of 12 (1.58 M → 1.25 M mWU). A committed step saves less, since its value is now a dot product of 11 terms. The relations lose their parity, so Q has all its coefficients (152 instead of 80): the end costs 3.7 M more. The witness grows by 17 kB, which the padding it replaces pays for. The degree cap was scanned again: the cost is flat between 160 and 330.
+
+### 15. The fflonk MSM: open
+
+The fflonk verifier is now at about 385 kWU, 3.6% under the standard limit. Its MSM is 72% of its cost; see "What is left" under fflonk.
 
 ### 13. What is already specific to BLS12-381
 
@@ -133,19 +149,20 @@ Listed so that nobody looks for them again:
 - The G2 membership of B costs almost nothing: the loop already computes [|x|] B, and the check is that it equals −ψ(B).
 - A and C need no subgroup check: the pairing of a point of E(F_p) depends only on its part of order r.
 - The residue witness satisfies f = c'^(p + |x|) with no root of unity to correct for.
-- The degree cap of the commitments (171) was scanned: the cost is flat between 130 and 400.
+- The degree cap of the commitments (171) was scanned: the cost is flat between 160 and 330.
+- The facts above, and the kernel of ψ - [x] on E'(F_p2) prime by prime of h2 (13² and 23² included), are checked by `tests/test_bls_pairing.py`.
 
 ## fflonk
 
-The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 359.5 M mWU on the toy circuit with three public inputs, 3.5 times the BN254 one (104.0 M). With the 373 blocks of padding its budget needs it costs 371.4 M mWU and the input weighs about 372 kWU, 7% under the 400 kWU standard limit. Its first version cost 404.8 M and did not fit (about 420 kWU).
+The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 348.3 M mWU on the toy circuit with three public inputs, 3.3 times the BN254 one (104.0 M). With the 360 blocks of padding its budget needs it costs 359.8 M mWU and the input weighs about 385 kWU, 3.6% under the 400 kWU standard limit. (Before item 14 it took 420 blocks and weighed about 396 kWU.) Its first version cost 404.8 M and did not fit (about 420 kWU).
 
 | part | first version | now | on BN254 |
 |---|---:|---:|---:|
 | MSM (four proof points with GLV, the generator with fixed tables) | 254.3 M | 251.6 M | 73.4 M |
-| pairing check | 142.3 M | 99.7 M | 23.8 M |
+| pairing check | 142.3 M | 88.5 M | 23.8 M |
 | opening in F_r | 7.3 M | 7.3 M | 6.0 M |
 | ranges, transcript, binding | 0.9 M | 0.9 M | 0.9 M |
-| **before padding** | **404.8 M** | **359.5 M** | **104.0 M** |
+| **before padding** | **404.8 M** | **348.3 M** | **104.0 M** |
 
 All of it is checked by `tests/test_bls_fflonk.py`: a snarkjs proof accepted at the predicted cost, the padded run within its budget, and 15 changed witnesses rejected.
 
@@ -185,4 +202,4 @@ The opening costs little more than on BN254 although r has 255 bits: a reduction
 
 ## What is left
 
-Items 4, 8 and 12 are open and small: about 1%, 1% and a few percent. The step functions are now 83 to 87% field arithmetic; the rest is passing the state and hashing the leaves. A further large gain would need fewer jet operations per multiplication (41 today: 8 products, 2 sums, 23 in the reduction, the fold), and no way to that is known.
+Items 4 and 12 are open and small: under 1% and a few percent. The step functions are now 83 to 87% field arithmetic; the rest is passing the state and hashing the leaves. A further large gain would need fewer jet operations per multiplication (41 today: 8 products, 2 sums, 23 in the reduction, the fold), and no way to that is known.

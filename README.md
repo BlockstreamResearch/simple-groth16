@@ -45,17 +45,17 @@ The Groth16 verifier also runs on BLS12-381, for circom circuits compiled with `
 
 | | BLS12-381 | BN254 |
 |---|---|---|
-| cost, one public signal, before padding | 157.1 M mWU | 47.7 M mWU |
-| cost with padding | 161.4 M mWU (134 blocks, 68.6 kB) | none needed |
-| pruned program, witness without padding | 66 kB, 27.5 kB | 34 kB, 16 kB |
-| the input's weight | about 161.8 kWU | about 50 kWU |
+| cost, one public signal, before padding | 142.9 M mWU | 47.7 M mWU |
+| cost with padding | 144.8 M mWU (61 blocks, 31.2 kB) | none needed |
+| pruned program, witness without padding | 69 kB, 44.8 kB | 34 kB, 16 kB |
+| the input's weight | about 144.9 kWU | about 50 kWU |
 
 The spend fits under the 400 kWU standard limit. It has been run in the test harness only, not yet on a node.
 
 What differs from BN254:
 
 - **Two-word field arithmetic** (`groth/bls12_381/fp.py`). The field prime has 381 bits, so an element is two 256-bit words, and a multiplication costs about seven times as much (97 k mWU against 13 k).
-- **Its own pairing check** (`groth/bls12_381/pairing.py`): 68 loop steps instead of 88, and the G2 membership check of the proof's B comes from the loop itself.
+- **Its own pairing check** (`groth/bls12_381/pairing.py`): 68 loop steps instead of 88, the G2 membership check of the proof's B comes from the loop itself, and the loop carries one value per step instead of the torus fraction N / D, since here the cost and not the size sets the weight.
 - **Padding.** The program costs more than its own bytes pay for, so the witness is padded with zeros, as for fflonk with Keccak. `witness` measures how much by running the program, which takes several minutes.
 - **Circuits.** circomlib's `Num2Bits_strict` is written for BN254's 254 bits, so the Merkle binding has its own file, `circuits/public_merkle_bls12381.circom`, with a strict 255-bit decomposition. The toy circuit is `circuits/multiplier_bls12381.circom`.
 - **Powers of tau.** No file is recorded for this curve. `tools/demo.py setup --curve bls12381` needs `PTAU` and `PTAU_BLAKE2B`, and refuses a file that is too small for the circuit or of another curve. A file made locally with `snarkjs powersoftau new bls12381 ...` is for tests only: whoever made it can prove false statements. The key in `examples/multiplier_bls12381` comes from such a file.
@@ -64,14 +64,14 @@ Not supported on BLS12-381: Noir circuits. [docs/bls12_381_optimizations.md](doc
 
 ### fflonk on BLS12-381
 
-The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with the SHA-256 transcript only. Its spend weighs about 372 kWU, under the 400 kWU standard limit by 7%.
+The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with the SHA-256 transcript only. Its spend weighs about 385 kWU, under the 400 kWU standard limit by 3.6%.
 
 | | BLS12-381 | BN254 (SHA-256) |
 |---|---|---|
-| cost, toy circuit, before padding | 359.5 M mWU | 104.0 M mWU |
-| of which the MSM, the pairing check, the opening | 251.6 M, 99.7 M, 7.3 M | 73.4 M, 23.8 M, 6.0 M |
-| cost with padding | 371.4 M mWU (373 blocks, 191 kB) | none needed |
-| pruned program, witness without padding | 132 kB, 48 kB | 75 kB, 36 kB |
+| cost, toy circuit, before padding | 348.3 M mWU | 104.0 M mWU |
+| of which the MSM, the pairing check, the opening | 251.6 M, 88.5 M, 7.3 M | 73.4 M, 23.8 M, 6.0 M |
+| cost with padding | 359.8 M mWU (360 blocks, 184 kB) | none needed |
+| pruned program, witness without padding | 136 kB, 65.5 kB | 75 kB, 36 kB |
 
 - **snarkjs's fflonk does not work on this curve.** Its setup writes two constants of BN254's scalar field into every key, and its prover then fails. `tools/snarkjs_bls12381.mjs` runs a patched copy of snarkjs 0.7.6 that computes them in the curve's field (`setup`, `prove`, `verify`, with `--transcript sha256`). `tools/fflonk_snarkjs.py` reads the curve from the key and refuses a key with the wrong constants. `tools/demo.py setup --curve bls12381 --protocol fflonk --transcript sha256` and `prove` run all of it for the toy circuit.
 - **The pairing check is the Groth16 one with both points of G2 fixed** (`PairingCheck(..., fixed_b=...)`): the lines of [1]₂ and [x]₂ are constants of the program.
@@ -79,6 +79,7 @@ The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with th
 
 ```sh
 python3 tests/test_bls_fp.py         # the field arithmetic
+python3 tests/test_bls_pairing.py    # the facts about the curve the pairing check relies on, about 3 minutes
 python3 tests/test_bls_groth16.py    # the whole Groth16 verifier, about 8 minutes
 python3 tests/test_bls_msm.py        # the G1 multi-scalar multiplication
 python3 tests/test_bls_fflonk.py     # the whole fflonk verifier, about 6 minutes

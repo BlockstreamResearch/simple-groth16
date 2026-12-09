@@ -64,18 +64,18 @@ Not supported on BLS12-381: Noir circuits. [docs/bls12_381_optimizations.md](doc
 
 ### fflonk on BLS12-381
 
-The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with the SHA-256 transcript only. Its spend weighs about 329 kWU, under the 400 kWU standard limit by 18%.
+The fflonk verifier runs on BLS12-381 too (`groth/bls12_381/fflonk.py`), with the SHA-256 transcript only. Its spend weighs about 324 kWU, under the 400 kWU standard limit by 19%.
 
 | | BLS12-381 | BN254 (SHA-256) |
 |---|---|---|
-| cost, toy circuit, before padding | 321.5 M mWU | 104.0 M mWU |
-| of which the MSM, the pairing check, the opening | 212.9 M, 100.4 M, 7.3 M | 73.4 M, 23.8 M, 6.0 M |
-| cost with padding | 328.7 M mWU (226 blocks, 116 kB) | none needed |
-| pruned program, witness without padding | 142 kB, 71.5 kB | 75 kB, 36 kB |
+| cost, toy circuit, before padding | 316.7 M mWU | 104.0 M mWU |
+| of which the MSM, the pairing check, the opening | 208.0 M, 100.4 M, 7.3 M | 73.4 M, 23.8 M, 6.0 M |
+| cost with padding | about 324.0 M mWU (about 230 blocks, 118 kB) | none needed |
+| pruned program, witness without padding | 143 kB, 63.5 kB | 75 kB, 36 kB |
 
 - **snarkjs's fflonk does not work on this curve.** Its setup writes two constants of BN254's scalar field into every key, and its prover then fails. `tools/snarkjs_bls12381.mjs` runs a patched copy of snarkjs 0.7.6 that computes them in the curve's field (`setup`, `prove`, `verify`, with `--transcript sha256`). `tools/fflonk_snarkjs.py` reads the curve from the key and refuses a key with the wrong constants. `tools/demo.py setup --curve bls12381 --protocol fflonk --transcript sha256` and `prove` run all of it for the toy circuit.
 - **The pairing check is the Groth16 one with both points of G2 fixed** (`PairingCheck(..., fixed_b=...)`): the lines of [1]₂ and [x]₂ are constants of the program. The generator's term −e·G₁ is not computed in G1: it is the check's public input, as e(−G₁, [1]₂)^v with v = −e, from tables of constants.
-- **The MSM's step is one function**, 2T + Q₁ + Q₂ with four hints (`msm.G1.step`).
+- **The MSM's step is one function**, 2T + Q₁ + Q₂ with three hints (`msm.G1.step`). It takes the table entries' sign bits as a case, and the inverse of its last addition is one running product, inverted once at the end.
 - It has been run in the test harness only.
 
 ```sh

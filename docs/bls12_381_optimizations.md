@@ -125,7 +125,7 @@ A subtracted term negates three columns in both lanes and adds a constant to eac
 
 ### 12. The public input's windows: open
 
-The public input costs about 11.8 M mWU (8%) after item 14: 382 k mWU for each of its 31 windows, a table constant evaluated at z (258 k) and one product. Measured: a 184-bit signal (`--signal-bits 184`, 22 windows) costs 3.4 M less. Wider windows would mean fewer of them, but the tables grow as 2^w: 10-bit windows save about 2.3 M and make the program text about four times larger (30 MB), with the generator and `deploy compile` slower in proportion. A window's factor cannot take fewer than its six coefficients: E(a - w) is all that matters, and a - w is the cheapest element with that E.
+The public input costs about 11.8 M mWU (8%) after item 14: 382 k mWU for each of its 31 windows, a table constant evaluated at z (258 k) and one product. Measured: a 184-bit signal (`--signal-bits 184`, 22 windows) costs 3.4 M less. Wider windows would mean fewer of them, but the tables grow as 2^w. Measured: 10-bit windows save 2.2 M and make the program text 23 MB instead of 8; the test harness did not finish parsing it in 45 minutes, so they are not taken. A window's factor cannot take fewer than its six coefficients: E(a - w) is all that matters, and a - w is the cheapest element with that E.
 
 ### 14. One value per step: done
 
@@ -139,7 +139,7 @@ A step without a commitment computes 9 reductions instead of 12 (1.58 M → 1.25
 
 ### 15. The fflonk MSM: done in part
 
-The fflonk verifier is now at about 329 kWU, 18% under the standard limit (it was at 385 kWU after item 14). See "−e G₁ as a factor of GT" and "One function for a step of the MSM" under fflonk.
+The fflonk verifier is now at about 324 kWU, 19% under the standard limit (it was at 385 kWU after item 14). See "−e G₁ as a factor of GT", "One function for a step of the MSM" and "The sign of a table entry inside the step" under fflonk.
 
 ### 13. What is already specific to BLS12-381
 
@@ -154,15 +154,15 @@ Listed so that nobody looks for them again:
 
 ## fflonk
 
-The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 321.5 M mWU on the toy circuit with three public inputs, 3.1 times the BN254 one (104.0 M). With the 226 blocks of padding its budget needs it costs 328.7 M mWU and the input weighs about 329 kWU, 18% under the 400 kWU standard limit. (It took 420 blocks and weighed about 396 kWU before item 14, and 360 blocks, 385 kWU, after it.) Its first version cost 404.8 M and did not fit (about 420 kWU).
+The fflonk verifier (`groth/bls12_381/fflonk.py`, SHA-256 transcript) costs 316.7 M mWU on the toy circuit with three public inputs, 3.0 times the BN254 one (104.0 M). With the about 230 blocks of padding its budget needs it costs about 324.0 M mWU and the input weighs about 324 kWU, 19% under the 400 kWU standard limit. (It took 420 blocks and weighed about 396 kWU before item 14, and 360 blocks, 385 kWU, after it.) Its first version cost 404.8 M and did not fit (about 420 kWU).
 
 | part | first version | now | on BN254 |
 |---|---:|---:|---:|
-| MSM (four proof points with GLV; first version also the generator with fixed tables) | 254.3 M | 212.9 M | 73.4 M |
+| MSM (four proof points with GLV; first version also the generator with fixed tables) | 254.3 M | 208.0 M | 73.4 M |
 | pairing check | 142.3 M | 100.4 M | 23.8 M |
 | opening in F_r | 7.3 M | 7.3 M | 6.0 M |
 | ranges, transcript, binding | 0.9 M | 0.9 M | 0.9 M |
-| **before padding** | **404.8 M** | **321.5 M** | **104.0 M** |
+| **before padding** | **404.8 M** | **316.7 M** | **104.0 M** |
 
 All of it is checked by `tests/test_bls_fflonk.py`: a snarkjs proof accepted at the predicted cost, the padded run within its budget, and 18 changed witnesses rejected.
 
@@ -194,14 +194,19 @@ The schedule of committed steps is the Groth16 one. The degrees are lower with B
 
 9 reductions instead of 11, one call instead of three: 1.43 M mWU against 1.54 M (−14.7 M). The steps also no longer pass the tables from one to the next: each step's T is an argument of the next call, in the one environment of the tables and the column words, which saved 41 k mWU of copying per step (−5.3 M). The d hints stay where Q may equal T: a prover who knows the discrete logarithms of its points relative to the start point can make that happen in the first steps, and the slope alone would then be free.
 
+### The sign of a table entry inside the step, and one running product: done
+
+**Saved: 4.9 M mWU** (321.5 M → 316.7 M, measured in the harness). Two changes to `G1.step`:
+
+- **The sign.** A step selected each group's entry and then gave it its sign with `SIGN`, a case that negates y. Now the step function is a case on the two sign bits, with a copy of its code for each of the four combinations: −E only changes which side of a difference y_E is on, which costs nothing. The first step's additions do the same (`G1.sadd`). A pruned program keeps only the copies its witness uses, so the copies cost no weight, and since all four cost the same the cost does not depend on the witness.
+- **The running product.** The second addition of a step took a hint d with d (x_Q − x_V) = 1, a reduction and a zero test, only to exclude x_Q = x_V. Now the step multiplies x_Q − x_V into a running product A, carried with T, and the MSM checks once at the end that A has an inverse z given in the witness (`G1.acc_check`). One product without the zero test per step, one hint less.
+
 ### What is left
 
-The MSM is 66% of the cost: 127 steps of 1.51 M mWU (1.43 M in the function, 87 k in selecting and signing the two table entries), the 14 pairs of table entries (13.4 M) and the first step.
+The MSM is about 66% of the cost: 127 steps of about 1.48 M mWU (1.41 M in the function, the rest selecting the two table entries), the 14 pairs of table entries (13.4 M) and the first step.
 
-- **A product of the x differences instead of the d of the last addition: about 2.4 M, open.** One running product (a reduction without the zero test) and one inverse at the end.
-- **The sign inside the step function: about 2.5 M, open.** A case on the two sign bits at the top of `G1.step` (four copies of its code) instead of `SIGN`.
 - **A longer schedule: none.** With the commits every fourth step Q grows by about as much as the commits save.
-- **Wider windows for v: about 1 M (9 bits) or 2.3 M (10 bits), open,** with tables two or four times as large in the program text.
+- **Wider windows for v: about 1 M (9 bits) or 2.2 M (10 bits), not taken.** Measured at 10 bits: the program text grows from 8 to 24 MB, and the test harness did not finish parsing it in 45 minutes (minutes at 8 bits). The same holds for the Groth16 verifier (item 12).
 - Fewer additions per step need larger tables, which cost more than they save (one group of 8 columns: 127 pairs of entries against 128 additions saved).
 - **Eagen's divisor method (ECIP, eprint 2022/596): rejected.** Checked with one function per row of base −3 digits, as the sound protocols do, it costs about 4.7 M mWU per row and needs 81 rows for 128-bit columns: more than the MSM today. It wins in R1CS because a product with a public challenge value is free there; here every product costs the same. The cheaper form, a single sum of the rows' logarithmic derivatives supplied by the prover, does not bind the result and must not be used.
 
@@ -218,4 +223,4 @@ The opening costs little more than on BN254 although r has 255 bits: a reduction
 
 ## What is left
 
-Items 4 and 12 are open and small: under 1% and a few percent. The step functions are now 83 to 87% field arithmetic; the rest is passing the state and hashing the leaves. A further large gain would need fewer jet operations per multiplication (41 today: 8 products, 2 sums, 23 in the reduction, the fold), and no way to that is known.
+Item 4 is open and small, under 1%; item 12 was measured and not taken. The step functions are now 83 to 87% field arithmetic; the rest is passing the state and hashing the leaves. A further large gain would need fewer jet operations per multiplication (41 today: 8 products, 2 sums, 23 in the reduction, the fold), and no way to that is known.

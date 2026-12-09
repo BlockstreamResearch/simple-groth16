@@ -9,7 +9,7 @@ with BN254's constants (what snarkjs's own setup writes); the opening the progra
 with the reference.  Then the program bound to the transaction runs in hand: the honest witness at the
 estimated cost, the padded witness within its budget, and tampered witnesses, which must be rejected: an
 evaluation, a challenge word, a public input, an inverse hint (changed, and with its top bit set), a
-column word, the scalar v (the pairing check's public input), each hint of an MSM step, a coordinate (changed, and plus p), the pairing check's
+column word, the scalar v (the pairing check's public input), each hint of an MSM step, the inverse of its running product, a coordinate (changed, and plus p), the pairing check's
 points and one of its committed values, and a valid proof for another sighash.  `quick` skips the program.
 
 The proofs bind the harness's dummy sighash: circuits/multiplier_fflonk.circom with a = 3, b = 7, compiled
@@ -87,8 +87,12 @@ def tampered(w):
     case('a column word', lambda w2: w2['cols'].__setitem__(1, w2['cols'][1] ^ 4))
     case('the scalar v', lambda w2: w2.__setitem__('v', (w2['v'] + 1) % B.R))
     step = lambda i: lambda w2: w2['var']['steps'][40][0].__setitem__(i, (w2['var']['steps'][40][0][i] + 1) % B.P)
-    for i, what in enumerate(('d_1', 'lambda_2', 'd', 'lambda')):
+    for i, what in enumerate(('d_1', 'lambda_2', 'lambda')):
         case(f"an MSM step's {what}", step(i))
+    case(
+        "the inverse of the MSM's running product",
+        lambda w2: w2['var'].__setitem__('z', [(w2['var']['z'][0] + 1) % B.P]),
+    )
     case('a coordinate', lambda w2: w2['pts'].__setitem__(1, (w2['pts'][1][0], w2['pts'][1][1] ^ 1)))
     # the same point with a coordinate that is not canonical: the transcript would hash other bytes
     case('a coordinate plus p', lambda w2: w2['pts'].__setitem__(2, (w2['pts'][2][0] + B.P, w2['pts'][2][1])))

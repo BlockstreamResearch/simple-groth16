@@ -104,23 +104,18 @@ def group_law(rng):
     lo, hi = next(F.split(F.to_mont(h[0]) + j * P) for j in range(64) if F.split(F.to_mont(h[0]) + j * P)[0] >> 254)
     vals = elems(t) + elems(q) + [('e', (lo << 256) | hi)]
     run('g1_add_hint_range', vals, build(True, s), {}, ok=False)
-    # 2T + Q1 + Q2 in one step (G1.step), and each of its four hints changed
+    # 2T + Q1 + Q2 in one step (G1.step) from the entries Q1 and -Q2 with the signs 1, 0; the running
+    # product A times x_Q2 - x_V
     q2 = rand_point(rng)
-    v, hs = M.step_hint(t, [q, q2])
+    v, hs, pr = M.step_hint(t, [q, q2])
     assert v == B.g1_add(B.g1_add(B.g1_add(t, t), q), q2)
+    acc0 = rng.randrange(1, P)
+    acc1 = acc0 * pr % P
     g = M.G1(F.Fp(Num()))
-    assert [plain(x) for x in g.step(M.mont(t), [M.mont(q), M.mont(q2)], M.mont(hs))] == list(v)
-
-    def build_step(fp, a):
-        sub = fp.be.pack
-        return check_point(fp, M.G1(fp).step(sub(a[0:2]), [sub(a[2:4]), sub(a[4:6])], sub(a[6:10])), v)
-
-    pts = elems(t) + elems(q) + elems(q2)
-    cost['step'] = run('g1_step', pts + elems(hs), build_step, {})['cost']
-    for i in range(4):
-        bad = list(hs)
-        bad[i] = (bad[i] + 1) % P
-        run(f'g1_step_wrong_hint_{i}', pts + elems(bad), build_step, {}, ok=False)
+    out, a1 = g.step([M.mont(t), M.mont([acc0])[0]], [M.mont(q), M.mont(M.neg(q2))], [1, 0], M.mont(hs))
+    assert [plain(x) for x in out] == list(v) and plain(a1) == acc1
+    # in the harness through the MSMs below (one group: a case on one sign; GLV: two groups, the running
+    # product and its inverse), and the fflonk verifier's tampered witnesses
     print('group law: ok')
 
 
@@ -158,7 +153,7 @@ def main():
     _, _, vals, build, nodes = var_msm(rng, 4, 8, 'var_msm_8bit')
     # a wrong step hint, and a column word with a bit above its width
     bad = dict(nodes)
-    bad['wvs3'] = wspec([('e', 1), ('e', 1)])
+    bad['wvs3'] = wspec([('e', 1), ('e', 1)])  # one group: d_1 and lambda_2
     run('var_msm_bad_hint', vals, build, bad, ok=False)
     v2 = list(vals)
     v2[-1] = ('w', v2[-1][1] | 1 << 200)

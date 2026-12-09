@@ -203,7 +203,7 @@ The MSM is 66% of the cost: 127 steps of 1.51 M mWU (1.43 M in the function, 87 
 - **A longer schedule: none.** With the commits every fourth step Q grows by about as much as the commits save.
 - **Wider windows for v: about 1 M (9 bits) or 2.3 M (10 bits), open,** with tables two or four times as large in the program text.
 - Fewer additions per step need larger tables, which cost more than they save (one group of 8 columns: 127 pairs of entries against 128 additions saved).
-- A different way to check the MSM, such as Eagen's divisor method (ECIP, eprint 2022/596), would change its cost entirely; it is a project of its own.
+- **Eagen's divisor method (ECIP, eprint 2022/596): rejected.** Checked with one function per row of base −3 digits, as the sound protocols do, it costs about 4.7 M mWU per row and needs 81 rows for 128-bit columns: more than the MSM today. It wins in R1CS because a product with a public challenge value is free there; here every product costs the same. The cheaper form, a single sum of the rows' logarithmic derivatives supplied by the prover, does not bind the result and must not be used.
 
 The opening costs little more than on BN254 although r has 255 bits: a reduction modulo r takes one product of two values where BN254's takes a dozen, so longer sums are reduced in parts (`fr.py`).
 

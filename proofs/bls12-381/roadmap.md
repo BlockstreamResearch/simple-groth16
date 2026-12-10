@@ -9,7 +9,8 @@ them here. Read [CLAUDE.md](CLAUDE.md) first.
 
 - **Stopped at:** G0 done (2026-12-10), except starting track B's session. **Next:** the tracks; the coordinator
   waits for G1. Track B starts when the user opens its session in `../simple-groth16-bls-math` (G0, last box).
-- **Track A** ([roadmap-impl.md](roadmap-impl.md)): started 2026-12-10 by this session (D-G-13).
+- **Track A** ([roadmap-impl.md](roadmap-impl.md)): started 2026-12-10 by this session (D-G-13). A1 (but its last
+  box) and A3 done; **S1 published: `Pairing/Relations.v` at `c47f2f3`** on `feat/rocq-bls-impl`.
 - **Track B** ([roadmap-math.md](roadmap-math.md)): not started.
 - **G0 commit:** the commit `bls: G0 base` on `feat/rocq-proofs-bls` (its hash: `git log --format=%h -1 --grep='bls: G0 base'`). Both track branches start from it.
 
@@ -283,3 +284,5 @@ A new axiom is a decision for the coordinator and the user, never for a track al
 - 2026-12-10: G0 done. `Base/Params.v` 17 s (two `f2pow` checks, 8 s each), `Zp.v`, `OnCurve.v` under 1 s. BN254 on
   Rocq 9.1.1 from clean: 12 min 38 s, 211 closed (the old switch's times are in `../groth16-bn254/roadmap.md`).
   Trap: `**Ownership**)` in a comment ends it (`*)`).
+- 2026-12-10: S1 published by track A at `c47f2f3` (`Pairing/Relations.v`, its differential test passes). Track B
+  merges that commit before B8.

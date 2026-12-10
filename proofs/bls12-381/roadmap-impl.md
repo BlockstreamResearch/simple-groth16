@@ -14,6 +14,23 @@ prefix: `bls-impl:`.
 - **Published for track B:** nothing yet. S1 is `Pairing/Relations.v`, done in A3.
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
+## Independence: no math from track B
+
+Track A can run on its own, from start to `main_impl`, even if track B never runs.
+
+- **It needs only** `Base/` (G0) and `../common/`. It uses Stdlib's `Z`, `ring` and `lia`, and never MathComp.
+- **`Pairing/` is not pairing theory.** It is named after `groth/bls12_381/pairing.py`, the Python file it ports.
+  `Relations.v` lists the equations the program checks, written as integer arithmetic mod p (or over any ring
+  given by its operations). `Bounds.v` holds the generator's numeric bounds. `Bridge.v` says that each step of the
+  program computes one step of those equations at z. BN254's three files import only `ZArith`, `List` and `Ring`.
+- **"On the curve"** means here the integer equation y² ≡ x³ + 4 (mod p) (`Base.OnCurve`), not a group.
+- **`main_impl` is a complete result by itself:** if `main` accepts, these equations hold at the point z, z and r
+  are the SHA-256 challenges, and the ranges and binding hold. Why these equations imply e(A, B) = … is track B's
+  question, and joining the two is J1–J3 in `roadmap.md`. BN254 is in the same state today: its implementation
+  side is proven, while its M6b (the math) is still open.
+- **The only link to track B goes out:** A publishes `Relations.v` at S1, and B reads it. A never imports B's
+  files and never waits for B.
+
 ## Requests
 
 To the coordinator or track B. Each one gets an ID (R-A-nn), a date and its status (open, answered, dropped).

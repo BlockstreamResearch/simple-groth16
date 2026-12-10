@@ -62,3 +62,7 @@ common one: BN254's M7b needs `sig_all_hash` as well.
 As for BN254 (`../groth16-bn254/roadmap.md`): the math (fields, curves, group orders: the M6a of this curve) can
 start at once on `common/`; the implementation (two-word blocks, then the step functions, then `main`) needs the
 two-word block library first.
+
+The plan, for two sessions in parallel: [CLAUDE.md](CLAUDE.md) (start here), [roadmap.md](roadmap.md) (the split,
+the sync point, the merge, the join), [roadmap-impl.md](roadmap-impl.md) (track A, the program) and
+[roadmap-math.md](roadmap-math.md) (track B, the math).

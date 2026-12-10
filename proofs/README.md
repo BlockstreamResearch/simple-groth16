@@ -58,9 +58,24 @@ never from its code.
 | Level | Statement | Where | Status |
 | --- | --- | --- | --- |
 | 0 | The model: what each Simplicity combinator, jet and SHA-256 context does | `Simplicity/` | definitions, tested (below) |
+| 0 | The generator's patterns: paths, sub-words and bits, checks, case trees on a digit | `Simplicity/Layout.v` | **proven** |
+| 0 | The export's `BITS8`, `DIGIT8` (a byte as bits, as a nested sum), `select_const` on it, and `TOP2` (six words below 2^254) | `Functions/Words.v`: `BITS8_eval`, `DIGIT8_eval`, `eval_select`, `TOP2_correct` | **proven** |
 | 1 | The CRT-Montgomery reduction is exact for every product below `CRT_MAX`, and gives S·R⁻¹ in F_p | `Arith/Montgomery.v`: `reduce_exact`, `reduce_mod_p`, `reduce_bound` | **proven** |
 | 1 | Pilot: simple-groth16's `fp_mul.simpl` accepts exactly the right witnesses (below) | `Examples/FpMulCorrect.v`: `fp_mul_correct` | **proven** |
-| 1 | The other field operations the generator emits: sums of products, subtraction, range checks | | next |
+| 1 | Every F_p block the Groth16 export uses (`mul`, `reduce_dot`, `mul_const`, `lin_const`, `add`, `neg`, `sub`, and curve.py's zero, equality and range checks): its word, its bound, its value in F_p | `Arith/Blocks.v`; `Tests/BlocksExport.v` checks they are the export's text | **proven** |
+| 1 | The checker of the block IR is sound, for every input; a function is its IR, read back by `decompile` and checked by conversion | `Cert/IR.v`: `acheck_sound`; `Cert/Decompile.v` | **proven** |
+| 1 | The export's `EVAL`: on six words below 2^254 and t^2 within `KB`, a word within `EVAL_HI` whose field element is a(t) | `Functions/Eval.v`: `EVAL_spec` | **proven** |
+| 1 | A run that succeeds has passed its top-2-bit checks, so the checked words are below 2^254 | `Cert/IR.v`: `guards_sound`, `cert_guarded` | **proven** |
+| 1 | The doubling steps `STEP_D_` and `STEP_D`: the next loop state within the loop's bounds (`pairing.bounds()`, the invariant), each word in F_p the step of `pairing.relations`; `STEP_D` also checks a below 2^254 and folds a(z) into so | `Functions/StepD.v`: `STEP_D__spec`, `STEP_D_spec` | **proven** |
+| 1 | The addition step `STEP_A`: likewise, with Q, the window factors and the slope's relation λ(xQ − x) = yQ − y | `Functions/StepA.v`: `STEP_A_spec` | **proven** |
+| 1 | `QCHUNK`: Q's 8 words below 2^254, and the next Horner sum qz·z^16 + q_0 + q_1 z^2 + … + q_7 z^14 within qz's bound | `Functions/QChunk.v`: `QCHUNK_spec` | **proven** |
+| 1 | `T6`: (σ + B2, σ − B2) at z, σ(z) = z(K + B1² + z²B2(B1 + z²B2)) | `Functions/T6.v`: `T6_spec` | **proven** |
+| 3 | `pairing.relations` over a ring (the spec of the loop), and `num_ring z` (F_p at z): on the fixture's witness, the 128 relations at z and their combination S are the generator's | `Pairing/Relations.v`; `Tests/RelationsTest.v`: `relations_fixture`, `combine_fixture` | definitions, tested |
+| 1 → 3 | On the loop's values at z, each step function's spec is one step of `relations`' loop, its new relations added to the Horner sums se and so | `Pairing/Bridge.v`: `stepd_step`, `stepdc_step`, `stepa_step` | **proven** |
+| 0 | `main`'s loop is its 88 steps in order (the list rebuilds the program's last step), step k of kind `STEPS[k]`, committing as `COMMIT[k]` | `Main/Loop.v`: `main_loop_term`, `main_loop_kinds`; `Main/Steps.v`: `loop_eval` | **proven** |
+| 0 | A shared step body of `main`'s loop that succeeds is its step function on its part of the state, the transcript absorbing the leaf, the rest kept | `Main/Bodies.v`: `body_d_`, `body_dc`, `body_am`, `body_ap` | **proven** |
+| 1 → 3 | Each shared step of `main`'s loop takes a state matching `Relations`' state at z (with se, so) to one matching the next, the committed words below 2^254; `n1501` is −Y_B | `Main/StepOk.v`: `step_d_ok`, `step_dc_ok`, `step_ap_ok`, `step_am_ok`, `n1501_neg` | **proven** |
+| 1 → 3 | If every step keeps the loop invariant, a run of `main`'s loop that succeeds ends in `Relations`' fold over `STEPS` at z; the 81 shared steps keep it, given their leaf and constants | `Main/LoopInv.v`: `loop_inv`, `shared_step_ok` | **proven** (window steps, leaves: next) |
 | 2 | F_p2 to F_p12 and the curve formulas | | to do |
 | 3 | The pairing check: its checks pass ⇒ e(A,B) = e(α,β)·e(L,γ)·e(C,δ) | | to do: the main math |
 | 4 | The contract spends ⇒ Groth16.Verify(vk, x, π) and x = H(sighash, c) | | to do |
@@ -68,8 +83,8 @@ never from its code.
 Two files run programs instead of proving things about them. They check that the model is right,
 because a proof about a wrong model would be about the wrong program:
 
-- `Tests/Sha256Tests.v`: the SHA-256 jets against Python's hashlib, including the contract's
-  Merkle node on the fixture.
+- `Tests/Sha256Tests.v`: the SHA-256 jets against Python's hashlib (`sha_256_block` too, which main's
+  last check uses), including the contract's Merkle node on the fixture.
 - `Run/RunVerifier.v` (`just prove-run`): the deployed verifier, `groth16_verifier.simpl`, run
   in the model:
   - it accepts the fixture witness, as the Bit Machine does;
@@ -88,19 +103,20 @@ Theorem fp_mul_correct (w : env) :
   eval w main VUnit = Some VUnit <->
   exists a b, w "w_in" = Some (input a b) /\
     0 <= a < 2 ^ 254 /\ 0 <= b < 2 ^ 254 /\
-    (from_mont a * from_mont b) mod p = from_mont expected.
+    (fe a * fe b) mod p = fe expected.
 ```
 
 In words: the program accepts exactly the witnesses that are two words below 2^254 whose field
 elements multiply to the expected element. It accepts no other witness (soundness), and it accepts
 every such one (completeness).
 
-The proof follows the program's parts, and each part is used only through its statement:
+`fe x` is the field element of the Montgomery word x, x·R⁻¹ mod p. The program is, by conversion, three blocks
+of the library (`main_blocks`), and the proof uses only their statements:
 
-1. The bit checks (`n16`–`n21`) give a, b < 2^254.
-2. So a·b < `CRT_MAX`, the precondition of the level-1 theorem.
-3. That theorem says what `n1`–`n9` compute, and that the result is below 2p.
-4. Being below 2p is what the final comparison (`n11`–`n15`) needs.
+1. The bit checks (`top2_check`, `n16`–`n21`) give a, b < 2^254.
+2. So a·b < `CRT_MAX`, the precondition of `mul_spec` (`n1`–`n9`), which gives the reduced word, below 2p,
+   and its field element.
+3. Being below 2p is what `assert_eq_const_spec` (`n11`–`n15`) needs.
 
 simple-groth16's own notes on this example warn that without the bit checks, a pair of words could
 give the expected word for a wrong product. The theorem shows that the checks prevent it.
@@ -128,7 +144,7 @@ A theorem is only as good as what it assumes. The full list:
 
 ```text
 proofs/
-├── justfile                       export, prove, prove-run, clean
+├── justfile                       export, main, prove, prove-run, clean
 ├── roadmap.md                     the milestones, ticked as they are done
 ├── fixtures/multiplier/           the contract's key, proof and differential cases
 ├── theories/
@@ -136,14 +152,23 @@ proofs/
 │   │   ├── Value.v                values, and words of 2^k bits
 │   │   ├── Sha256.v               SHA-256, and the jets' hashing context
 │   │   ├── Jets.v                 what each jet computes
-│   │   └── Term.v                 combinators and eval
-│   ├── Arith/                     level 1: Constants.v, Montgomery.v
+│   │   ├── Term.v                 combinators and eval
+│   │   └── Layout.v               the generator's patterns: paths, sub-words, checks, case trees, balanced trees, sums
+│   ├── Arith/                     level 1: Constants.v, Montgomery.v, Blocks.v (the F_p blocks)
+│   ├── Cert/                      IR.v (the block IR, its checker, soundness), Decompile.v, Zp.v (ring modulo p)
+│   ├── Pairing/                   Bounds.v (the generator's bounds), Relations.v (pairing.relations over a ring)
+│   ├── Functions/                 the export's 9 functions: Words.v (BITS8, DIGIT8, TOP2), Eval.v, StepD.v (STEP_D_, STEP_D),
+│   │                              StepA.v, QChunk.v, T6.v
+│   ├── Main/                      simple-groth16's own program: Steps.v (a loop as a list of steps), Loop.v, Bodies.v,
+│   │                              StepOk.v (one step), LoopInv.v (the loop)
 │   ├── Examples/FpMulCorrect.v    the pilot
 │   ├── Tests/Sha256Tests.v        the model against hashlib
+│   ├── Tests/BlocksExport.v       the blocks are the export's text
 │   ├── Run/RunVerifier.v          the deployed verifier, run (just prove-run)
 │   ├── Check.v                    the results, and what they rest on
-│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Witness.v
-└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, gen_tests.py
+│   └── Generated/                 written by just prove: FpMul.v, Verifier.v, Functions.v, Samples.v, Witness.v, RelTest.v,
+│                                  MainLoop.v, MainSteps.v
+└── tools/                         export.py, simpl2rocq.py, wit2rocq.py, rel2rocq.py, loop2rocq.py, gen_tests.py
 ```
 
 The pilot's program is `../examples/fp_mul.simpl`. The next steps are the milestones in

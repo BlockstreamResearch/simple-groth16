@@ -2,7 +2,18 @@
 """Translate a .simpl program (rust-simplicity's human-readable encoding, as simple-groth16 writes it)
 into Rocq definitions over the model in theories/Simplicity/Term.v.
 
-    simpl2rocq.py program.simpl Module.v
+    simpl2rocq.py program.simpl Module.v [--sub NAME DEF PATH] [--only NAME,NAME,... [--outside Rocq.Module NAME,NAME,...]]
+
+With --only, the module has only the named definitions and the ones they use: the same text, translated
+the same way, so a proof about it is about those definitions of the program (without compiling all of it).
+A definition the translation refuses (below) stops it only if the module has it.  With --outside, the
+module leaves out the definitions it names and the ones they use, and requires Rocq.Module, which has them (the
+caller checks that it is the same text, as the justfile does with the 9 functions' sha256).
+
+With --sub, the program gains the definition NAME: DEF's subexpression at PATH, a string of child indices
+(1 or 2: a comp, pair or case's first or second part; 1: a take, drop, injl or injr's part).  It names a part of
+a definition the module cannot have whole (one with a construct the model lacks); a proof about the whole
+definition later checks that the part is in it.
 
 Each line `name := expr` (optionally `: type`) becomes `Definition name : term := ...`, in an order
 where every name is defined before it is used.  The translation is one-to-one on the constructs the
@@ -48,6 +59,7 @@ JETS = {
     'verify': 'Verify',
     'sha_256_ctx_8_init': 'Sha256Ctx8Init',
     'sha_256_ctx_8_finalize': 'Sha256Ctx8Finalize',
+    'sha_256_block': 'Sha256Block',
     # sha_256_ctx_8_add_(2^n) for 1 to 512 bytes
     **{f'sha_256_ctx_8_add_{1 << n}': f'(Sha256Ctx8Add {n})' for n in range(10)},
 }
@@ -125,8 +137,45 @@ def parse(tokens: list[str], pos: int, names: set[str], uses: set[str], this: st
     raise Refused(f'unknown or unsupported: {tok}')
 
 
-def translate(text: str) -> tuple[list[str], dict[str, str]]:
-    """(the definitions in an order where each name comes after the names it uses, name -> Rocq text)."""
+def sub_source(text: str, defn: str, path: str) -> str:
+    """The source text of definition defn's subexpression at path."""
+    for line in text.splitlines():
+        name, sep, rest = line.split('--', 1)[0].strip().partition(' := ')
+        if sep and name.strip() == defn:
+            tokens = TOKEN.findall(rest.partition(' : ')[0])
+            break
+    else:
+        raise Refused(f'no definition {defn}')
+
+    def node(pos: int) -> tuple[int, list[int]]:  # (end, the children's start positions)
+        tok = tokens[pos]
+        if tok == '(':
+            end, kids = node(pos + 1)
+            return end + 1, kids
+        if tok in UNARY:
+            end, _ = node(pos + 1)
+            return end, [pos + 1]
+        if tok in BINARY:
+            mid, _ = node(pos + 1)
+            end, _ = node(mid)
+            return end, [pos + 1, mid]
+        return pos + (2 if tok == 'const' else 1), []
+
+    pos = 0
+    for c in path:
+        kids = node(pos)[1]
+        if c not in '12' or int(c) > len(kids):
+            raise Refused(f'{defn} has no part at {path}')
+        pos = kids[int(c) - 1]
+    sub = tokens[pos : node(pos)[0]]
+    if 'witness' in sub:
+        raise Refused(f'the part of {defn} at {path} has a witness node of its own')
+    return ' '.join(sub)
+
+
+def translate(text: str) -> tuple[list[str], dict[str, str], dict[str, set[str]], dict[str, str]]:
+    """(the definitions in an order where each name comes after the names it uses, name -> Rocq text,
+    name -> the names it uses, name -> why its expression is refused)."""
     lines = []
     for n, line in enumerate(text.splitlines(), 1):
         line = line.split('--', 1)[0].strip()
@@ -139,6 +188,7 @@ def translate(text: str) -> tuple[list[str], dict[str, str]]:
     names = {name for _, name, _ in lines}
     defs: dict[str, str] = {}
     deps: dict[str, set[str]] = {}
+    refused: dict[str, str] = {}
     for n, name, expr in lines:
         if not NAME.match(name) or name in RESERVED:
             raise Refused(f'line {n}: {name!r} cannot be a Rocq name')
@@ -149,7 +199,9 @@ def translate(text: str) -> tuple[list[str], dict[str, str]]:
         try:
             body, end = parse(tokens, 0, names, uses, name)
         except Refused as e:
-            raise Refused(f'line {n} ({name}): {e}') from None
+            refused[name] = f'line {n} ({name}): {e}'  # an error only if the module has this definition
+            defs[name], deps[name] = '', set()
+            continue
         if end != len(tokens):
             raise Refused(f'line {n} ({name}): text after the expression')
         defs[name], deps[name] = body, uses
@@ -172,25 +224,67 @@ def translate(text: str) -> tuple[list[str], dict[str, str]]:
             elif not state.get(nxt):
                 state[nxt] = 1
                 stack.append((nxt, iter(sorted(deps[nxt]))))
-    return order, defs
+    return order, defs, deps, refused
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) != 3:
+    outside, outside_mod, sub = [], None, None
+    if len(argv) > 6 and argv[3] == '--sub':
+        sub, argv = argv[4:7], argv[:3] + argv[7:]
+    if len(argv) == 8 and argv[3] == '--only' and argv[5] == '--outside':
+        outside_mod, outside = argv[6], argv[7].split(',')
+        argv = argv[:5]
+    if len(argv) == 5 and argv[3] == '--only':
+        only = argv[4].split(',')
+    elif len(argv) == 3:
+        only = None
+    else:
         sys.exit(__doc__)
     src, out = argv[1], argv[2]
     with open(src, 'rb') as f:
         raw = f.read()
     try:
-        order, defs = translate(raw.decode())
+        text = raw.decode()
+        if sub is not None:
+            text += f'\n{sub[0]} := {sub_source(text, sub[1], sub[2])}\n'
+        order, defs, deps, refused = translate(text)
+        if only is not None:
+            missing = [n for n in only if n not in defs]
+            if missing:
+                raise Refused(f'no definition {", ".join(missing)}')
+            keep, todo = set(), list(only)
+            while todo:
+                n = todo.pop()
+                if n not in keep:
+                    keep.add(n)
+                    todo.extend(deps[n])
+            missing = [n for n in outside if n not in defs]
+            if missing:
+                raise Refused(f'no definition {", ".join(missing)}')
+            out_of, todo = set(), list(outside)
+            while todo:
+                n = todo.pop()
+                if n not in out_of:
+                    out_of.add(n)
+                    todo.extend(deps[n])
+            order = [n for n in order if n in keep and n not in out_of]
+        kept = set(order)
+        for n, why in refused.items():  # the first by line
+            if n in kept:
+                raise Refused(why)
     except Refused as e:
         sys.exit(f'simpl2rocq.py: {src}: {e}')
     lines = [
         f'(* Generated by proofs/tools/simpl2rocq.py from {os.path.relpath(os.path.abspath(src), REPO)}: do not edit.',
-        f'   sha256 of the source: {hashlib.sha256(raw).hexdigest()} *)',
+        f'   sha256 of the source: {hashlib.sha256(raw).hexdigest()}'
+        + ('' if sub is None else f'\n   with {sub[0]}: the part of {sub[1]} at {sub[2]}')
+        + ('' if only is None else f'\n   only {", ".join(only)} and the definitions they use')
+        + ('' if outside_mod is None else f',\n   but not {", ".join(outside)} and the ones they use: {outside_mod} has them')
+        + ' *)',
         '',
         'From Stdlib Require Import ZArith String.',
         'From Groth16 Require Import Simplicity.Jets Simplicity.Term.',
+        *([] if outside_mod is None else [f'From Groth16 Require Import {outside_mod}.']),
         '',
         *(f'Definition {name} : term := {defs[name]}.' for name in order),
     ]

@@ -38,6 +38,12 @@ Run `git branch --show-current`:
 | `feat/rocq-bls-math` | `simple-groth16-bls-math/` | track B | `roadmap-math.md` |
 | `feat/rocq-proofs-bls` | `simple-groth16/` | coordinator | `roadmap.md` |
 
+**One branch since 2026-12-10 (D-G-14).** The user: "You can commit everything on one branch". All work, the
+coordinator's and the tracks', is committed on `feat/rocq-proofs-bls` in `simple-groth16/`; the branches
+`feat/rocq-bls-impl` and `feat/rocq-bls-math` and their worktrees are no longer used (track A's commits were
+merged at `e1c909a`). The branch no longer tells you your track: the user's first message, or **Resume here** in
+`roadmap.md`, does. The ownership table below still decides which files each track edits.
+
 If the app started you in a worktree of its own, its branch name differs: the user's first message says which
 track you are. Write that branch name under **Resume here** in your roadmap. If you cannot tell which track you
 are, or G0 is not ticked in `roadmap.md`, stop and ask the user. Do not start a track before G0.
@@ -50,8 +56,8 @@ are, or G0 is not ticked in `roadmap.md`, stop and ask the user. Do not start a 
 2. Run `git status` and `git log --oneline -5`. You must be on your branch, with a clean tree.
 3. Read your roadmap's **Resume here**, **Decisions** and the last 10 **Log** lines. Read the **Sync points** section of
    `roadmap.md`.
-4. Read the other track's requests to you without checking out its branch, for example (track B reading A's):
-   `git show feat/rocq-bls-impl:proofs/bls12-381/roadmap-impl.md | sed -n '/^## Requests/,/^## [A-Z]/p'`.
+4. Read the other track's requests to you: its roadmap's **Requests** section (on the one branch, the file
+   itself; with separate branches, `git show <branch>:proofs/bls12-381/roadmap-impl.md`).
 5. Run `cd proofs && just bls::prove`. It must pass before you change anything. Quote the tail of its output to the user.
 6. Take the first unticked box after the stop point.
 
@@ -80,7 +86,8 @@ Hard rules:
 - Every commit builds: `just bls::prove` is green, nothing is `Admitted`, and the only `Axiom`s are the labelled ones
   in `roadmap.md`. A box that is not finished stays unticked; commit only what builds.
 - Installing anything (opam packages, pip) is a download: ask the user first, and record the outcome as a decision.
-- Do not merge the other track's branch, except B once at S1 (see `roadmap.md`).
+- Do not merge the other track's branch, except B once at S1 (see `roadmap.md`). On the one branch (D-G-14)
+  there is nothing to merge: B reads `Pairing/Relations.v` in place, at or after the S1 commit.
 
 ## Reuse BN254 by copying
 

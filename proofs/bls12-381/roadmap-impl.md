@@ -9,7 +9,8 @@ prefix: `bls-impl:`.
 
 ## Resume here
 
-- **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
+- **Branch:** `feat/rocq-proofs-bls`, folder `simple-groth16/` (one branch since 2026-12-10, D-G-14; the work up
+  to `5954872` was on `feat/rocq-bls-impl`, merged at `e1c909a`).
 - **Stopped at:** A4's pilot, in progress (2026-12-10). `theories/Examples/FpMulCorrect.v` has `n86_parts` (the
   product's 9 stages), `tree_eval` (the five word products) and `core_eval` (on any ten lane words, the
   reduction's stages compute `reduce2_lanes`, by conversion). **Next**, in that file: (1) `lanes_eval`: the
@@ -356,3 +357,4 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
 - 2026-12-10: A4 pilot started. `tools/fp_mul.py` → `Generated/FpMul.v` (88 definitions). `FpMulCorrect.v` so far:
   `n86_parts`, `tree_eval`, `core_eval` (compiles in about 4 s). One-shot symbolic evaluation abandoned (D-A-06).
   `just bls::prove`: 10 files.
+- 2026-12-10: moved to the one branch `feat/rocq-proofs-bls` (D-G-14): track A's branch merged at `e1c909a`.

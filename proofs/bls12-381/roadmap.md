@@ -7,8 +7,9 @@ them here. Read [CLAUDE.md](CLAUDE.md) first.
 
 ## Resume here
 
-- **Stopped at:** G0 done (2026-12-10), except starting track B's session. **Next:** the tracks; the coordinator
-  waits for G1. Track B starts when the user opens its session in `../simple-groth16-bls-math` (G0, last box).
+- **Stopped at:** G0 done (2026-12-10). **One branch** since then (D-G-14): everything is committed on
+  `feat/rocq-proofs-bls`, track A's work merged at `e1c909a`. **Next:** track A continues here (A4's pilot); track B
+  starts when the user asks, on this branch. G1–G3 reduce to building from clean.
 - **Track A** ([roadmap-impl.md](roadmap-impl.md)): started 2026-12-10 by this session (D-G-13). A1 (but its last
   box) and A3 done; **S1 published: `Pairing/Relations.v` at `c47f2f3`** on `feat/rocq-bls-impl`.
 - **Track B** ([roadmap-math.md](roadmap-math.md)): not started.
@@ -238,7 +239,7 @@ A new axiom is a decision for the coordinator and the user, never for a track al
   only their imports, without waiting for A.
 - D-G-05 (2026-12-10) **`Pairing/Relations.v` belongs to A and goes to B once (S1).** A uses it in about ten files
   (bridge, steps, loop, Horner, final), B in two or three (B8). A can write it early, since it is a port of Python.
-- D-G-06 (2026-12-10) **One git worktree and branch per track; the merge happens on a merge branch, B first.**
+- D-G-06 (2026-12-10) (superseded by D-G-14) **One git worktree and branch per track; the merge happens on a merge branch, B first.**
   Worktrees share the repository, so a track can read the other's roadmap with `git show` and B can merge A's
   commit at S1, with no push.
 - D-G-07 (2026-12-10) **Shared files get marked regions instead of shared lines.** In `_CoqProject` there is a block
@@ -276,6 +277,13 @@ A new axiom is a decision for the coordinator and the user, never for a track al
   (Recommended)". Track A runs in the worktree `../simple-groth16-bls-impl` on `feat/rocq-bls-impl`; track B is not
   started.
 
+- D-G-14 (2026-12-10) **One branch: all work is committed on `feat/rocq-proofs-bls`.** The user, after asking why
+  their editor's `roadmap-impl.md` (in `simple-groth16/`, on this branch) did not show track A's progress (it was
+  on `feat/rocq-bls-impl`, in the other worktree): "You can commit everything on one branch". Track A's commits
+  were merged here (`e1c909a`); the track branches and worktrees are not used from now on. What stays: the
+  ownership table (each file one writer), the decision logs, the sync point S1 as a commit (B reads
+  `Relations.v` in place). What changes: CLAUDE.md, **Which session are you?** and step 4; G1–G2 have nothing to
+  merge, so the join starts from a build from clean. Supersedes D-G-06 (one worktree and branch per track).
 ## Log
 
 - 2026-12-10: Plan written: CLAUDE.md, this file, roadmap-impl.md and roadmap-math.md. `just bls::main` regenerated
@@ -286,3 +294,5 @@ A new axiom is a decision for the coordinator and the user, never for a track al
   Trap: `**Ownership**)` in a comment ends it (`*)`).
 - 2026-12-10: S1 published by track A at `c47f2f3` (`Pairing/Relations.v`, its differential test passes). Track B
   merges that commit before B8.
+- 2026-12-10: Track A's branch merged into `feat/rocq-proofs-bls` (`e1c909a`, no conflicts); one branch from now on
+  (D-G-14). The worktrees `../simple-groth16-bls-impl` and `../simple-groth16-bls-math` are left in place, unused.

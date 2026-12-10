@@ -25,6 +25,8 @@ model has:
     const 0x<hex>   Const k x           a word of 4 * digits = 2^k bits
     const 0b<bin>   Const k x           a word of digits = 2^k bits
     witness         Witness "name"      the witness node of that definition
+    jet_sig_all_hash  Const 8 sighash   ONE -> TWO^256, the transaction's hash: the definitions go in a section
+                    with `Variable sighash : Z`, so the ones that use it (and only those) take it as an argument
 
 Anything else (assertl, assertr, fail, disconnect, hidden nodes, a jet the model lacks) is refused,
 so a proof about the generated module is about the whole program, not a part of it.  Type
@@ -61,6 +63,12 @@ JETS = {
     'sha_256_ctx_8_init': 'Sha256Ctx8Init',
     'sha_256_ctx_8_finalize': 'Sha256Ctx8Finalize',
     'sha_256_block': 'Sha256Block',
+    'scalar_negate': 'ScalarNegate',
+    'scalar_is_zero': 'ScalarIsZero',
+    'fe_is_zero': 'FeIsZero',
+    'is_zero_64': 'IsZero64',
+    'and_8': 'And8',
+    'sha_256_iv': 'Sha256Iv',
     # sha_256_ctx_8_add_(2^n) for 1 to 512 bytes
     **{f'sha_256_ctx_8_add_{1 << n}': f'(Sha256Ctx8Add {n})' for n in range(10)},
 }
@@ -73,13 +81,27 @@ RESERVED = {
     'in', 'let', 'match', 'mod', 'Prop', 'return', 'Set', 'SProp', 'then', 'Type', 'using', 'where',
     'with', 'struct', 'value', 'term', 'jet', 'env', 'eval', 'encode', 'decode',
     *NULLARY.values(), *UNARY.values(), *BINARY.values(), 'Jet', 'Const', 'Witness',
-    *(j for j in JETS.values() if not j.startswith('(')), 'Sha256Ctx8Add',
+    *(j for j in JETS.values() if not j.startswith('(')), 'Sha256Ctx8Add', 'sighash', 'Tx',
 }
+# jet_sig_all_hash: on its only input (unit) it gives the transaction's hash, a word, so it is the constant
+# word of the section variable sighash (Const's eval is that word on unit and fails otherwise, as the jet
+# would on an ill-typed input)
+TX = 'Const 8 sighash'
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 # paths in the generated headers are relative to the repository, so the file does not depend on the
 # working directory (and make does not rebuild it)
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TOKEN = re.compile(r'\(|\)|[^\s()]+')
+
+
+# Opens the section of a module that has jet_sig_all_hash (closed by `End Tx.`).
+section_open = [
+    '(* sig_all_hash reads the transaction: sighash is its hash, and the definitions that use it take it as',
+    '   their first argument after the section. *)',
+    'Section Tx.',
+    'Variable sighash : Z.',
+    '',
+]
 
 
 class Refused(Exception):
@@ -127,6 +149,8 @@ def parse(tokens: list[str], pos: int, names: set[str], uses: set[str], this: st
         return f'(Const {k} {value:#x})', pos + 2
     if tok == 'witness':
         return f'(Witness "{this}"%string)', pos + 1
+    if tok == 'jet_sig_all_hash':
+        return f'({TX})', pos + 1
     if tok.startswith('jet_'):
         name = tok[4:]
         if name not in JETS:
@@ -273,6 +297,20 @@ def main(argv: list[str]) -> None:
         for n, why in refused.items():  # the first by line
             if n in kept:
                 raise Refused(why)
+        # a definition that --outside leaves out must not read the transaction: its module would have it as a
+        # function of sighash, and this module's text would not apply it
+        if outside_mod is not None:
+            tx = {n for n in defs if TX in defs[n]}
+            users, todo = set(tx), True
+            while todo:
+                todo = False
+                for n in defs:
+                    if n not in users and deps[n] & users:
+                        users.add(n)
+                        todo = True
+            shared = sorted(n for n in out_of if n in users and any(n in deps[m] for m in kept))
+            if shared:
+                raise Refused(f'{shared[0]} reads sig_all_hash and is outside: the module cannot use it')
     except Refused as e:
         sys.exit(f'simpl2rocq.py: {src}: {e}')
     lines = [
@@ -287,7 +325,9 @@ def main(argv: list[str]) -> None:
         'From Common Require Import Simplicity.Jets Simplicity.Term.',
         *([] if outside_mod is None else [f'Require Import {outside_mod}.']),
         '',
+        *(section_open if (tx_used := any(TX in defs[name] for name in order)) else []),
         *(f'Definition {name} : term := {defs[name]}.' for name in order),
+        *(['', 'End Tx.'] if tx_used else []),
     ]
     text = '\n'.join(lines) + '\n'
     try:

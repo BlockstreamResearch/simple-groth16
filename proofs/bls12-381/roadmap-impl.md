@@ -9,8 +9,10 @@ prefix: `bls-impl:`.
 
 ## Resume here
 
-- **Branch:** `feat/rocq-bls-impl` (if the app gave this session another branch, write its name here).
-- **Stopped at:** not started. It needs G0 ticked in [roadmap.md](roadmap.md). Next: A1.
+- **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
+- **Stopped at:** started 2026-12-10, after G0. Working on A1: the missing jets in
+  `../common/theories/Simplicity/Jets.v`. Next: A1's first box. To check the base: `cd proofs && just bls::prove`
+  (17 s, `bls12-381: built 3 files`).
 - **Published for track B:** nothing yet. S1 is `Pairing/Relations.v`, done in A3.
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
@@ -76,8 +78,8 @@ The BN254 sources are in `../groth16-bn254/theories/` and `../groth16-bn254/tool
 | BLS file | Copy from (BN254) | What changes | Status |
 | --- | --- | --- | --- |
 | `Run/RunVerifier.v` | `Run/RunVerifier.v` | the BLS fixture; `main` only (BLS has no export) | todo |
-| `Pairing/Relations.v` | `Pairing/Relations.v` (from `ring_ops` on; the F_p2 helpers and constants are in `Base/Params.v`) | `pairing.relations` for BLS: D alone (no N), the ring ops `even`, `full`, `conj_full`, `conj_sub`, M-type lines times w³, additions D·(a_c + w)·l_B·l_C, window factors a − w, `last_relation`, `combine` with r2, `COMMIT` | todo |
-| `Tests/RelationsTest.v`, `tools/rel2rocq.py` | same names | the BLS fixture's witness | todo |
+| `Pairing/Relations.v` | `Pairing/Relations.v` (from `ring_ops` on; the F_p2 helpers and constants are in `Base/Params.v`) | `pairing.relations` for BLS: D alone (no N), the ring ops `even`, `full`, `conj_full`, `conj_sub`, M-type lines times w³, additions D·(a_c + w)·l_B·l_C, window factors a − w, `last_relation`, `combine` with r2, `COMMIT` | proven |
+| `Tests/RelationsTest.v`, `tools/rel2rocq.py` | same names | the BLS fixture's witness | proven |
 | `Arith/Constants.v` | `Arith/Constants.v` | q (381 bits); ρ = p_s, n_s, R = ρ², C1 = −q⁻¹ mod ρ; `CRT_RANGE` = ρ·n_s; `FOLD` (A_t, B_t), t < 16 | todo |
 | `Arith/Montgomery.v` | `Arith/Montgomery.v` | two Montgomery steps; both divisions exact; Z ≡ X·Y·R⁻¹ (mod q), with Z's bound; the fold keeps the residue | todo |
 | `Arith/Blocks.v` | `Arith/Blocks.v` | rewritten after `fp.py`: two-word values, a term's 5 or 4 products, the columns, reduction, fold, `plus`/`minus`, `lin`, neg/sub with a multiple of q, the zero and equality checks, the 2^384 check | todo |
@@ -120,16 +122,25 @@ A3, A4 and A7 need only A1 (A3 needs only G0). Do A3 early so that track B is ne
 
 This milestone edits `../common/`, which A owns for this purpose only.
 
-- [ ] Add `scalar_negate`, `is_zero_64`, `fe_is_zero`, `scalar_is_zero`, `and_8` and `sha_256_iv` to
+- [x] Add `scalar_negate`, `is_zero_64`, `fe_is_zero`, `scalar_is_zero`, `and_8` and `sha_256_iv` to
   `../common/theories/Simplicity/Jets.v` (their `jet_sem`, after Simplicity's spec and simplicity-sys 0.8's C), and
   to `../common/tools/simpl2rocq.py`'s table. Test the arithmetic ones by computation against Python, in a new
   file `../common/theories/Tests/JetTests.v` written by `gen_tests.py`.
-- [ ] `sig_all_hash`: decide how the model sees the transaction, for example as a field of the environment or as a
+  Done: `Jets.v` (constructors `ScalarNegate`, `ScalarIsZero`, `FeIsZero`, `IsZero64`, `And8`, `Sha256Iv`; lemmas
+  `scalar_negate_word`, `scalar_is_zero_word`, `fe_is_zero_word`, `is_zero_64_word`, `and_8_words`,
+  `sha_256_iv_unit`), `simpl2rocq.py`'s table, `gen_tests.py --jets` → `Tests/JetTests.v` (51 examples, the IV from
+  the square roots of the first 8 primes), `just bls::jet-tests` (D-A-02).
+- [x] `sig_all_hash`: decide how the model sees the transaction, for example as a field of the environment or as a
   section variable. **Log it as a decision**, since BN254's M7b needs the same jet. If BN254's session has already
   added it on `feat/rocq-proofs-bls`, merge that commit instead of writing a second one, and log that.
-- [ ] Check that `just bls::translate` writes `Generated/Main.v` (move its output under `theories/Generated/`, in
+  Done: `jet_sig_all_hash` is translated as `Const 8 sighash` inside `Section Tx` with `Variable sighash : Z`
+  (D-A-01). BN254's session has not added it.
+- [x] Check that `just bls::translate` writes `Generated/Main.v` (move its output under `theories/Generated/`, in
   `gen-impl`), and that it compiles. Record the compile time. If the padding or the binding uses a construct
   the model lacks (`assertl`, `assertr`, hidden nodes), cut it out with `--sub`/`--only` as BN254 did, and log it.
+  Done: `gen-impl` writes `Generated/Main.v` (26,039 definitions, none refused, nothing cut: `main` has no
+  `assertl`, `assertr`, hidden nodes); it compiles in 147 s with 13.2 GB resident (14.1 GB peak), a 205 MB `.vo`,
+  so only `prove-run` compiles it (D-A-03).
 - [ ] Record the sha256 of the translation of the shared step bodies, once A7 has found them (as BN254's
   `functions_sha256`).
 
@@ -147,12 +158,18 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ### A3: `Pairing/Relations.v` and its differential test → S1 (L3 spec)
 
-- [ ] `Pairing/Relations.v` (copy from `ring_ops` on): `pairing.relations`, `last_relation`, `frob_w`,
+- [x] `Pairing/Relations.v` (copy from `ring_ops` on): `pairing.relations`, `last_relation`, `frob_w`,
   `frob_even`, `parities`, `combine` and `schedule`/`COMMIT`, over `ring_ops`, which gains `full` and `conj_full`.
   `num_ring z` is `pairing.NumRing`. It imports `Base.Params` (the F_p2 helpers, `XI`, `FROB*`, `FROB_W`, `STEPS`)
   and `Base.Zp`, and nothing else from BLS12381.
-- [ ] `tools/rel2rocq.py` (copy) and `Tests/RelationsTest.v`: on the fixture's witness, the relations at z and their
+  Done: `values`, `ring_ops` (+ `rfull`, `rconj_full`), `end_point`, `step`, `xpow`, `frob_w`, `frob_even`,
+  `last_relation`, `relations`, `combine_rels` (r and r2 given), `parities`, `num_ring`, `deg_ring`, `shape`,
+  `schedule`, `COMMIT` (written out), `commit_schedule` (= `schedule 171`), `commit_shape` (104 relations, degree
+  158), `commit_count` (33 committed). It imports only `Base.Params` (D-A-04). 0.9 s.
+- [x] `tools/rel2rocq.py` (copy) and `Tests/RelationsTest.v`: on the fixture's witness, the relations at z and their
   combination S are the generator's.
+  Done: `relations_fixture`, `relations_fixture_length`, `combine_fixture`, `steps_fixture`
+  (`Generated/RelTest.v`: 8 s; `Tests/RelationsTest.v`: 30 s; `rel2rocq.py`: 5 s).
 - [ ] **Publish S1:** commit, then write `Published for track B: Pairing/Relations.v at <hash>` under **Resume
   here**. After that, changes to `Relations.v` only add to it. A change to an existing definition is a decision
   entry plus a request to track B.
@@ -244,8 +261,49 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ## Decisions
 
-- none yet (the decisions behind the split are D-G-01..D-G-09 in `roadmap.md`)
+The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain and G0's are D-G-10..D-G-13.
+
+- D-A-01 (2026-12-10) **`sig_all_hash` is the constant word `Const 8 sighash`, in a section `Tx` with `Variable
+  sighash : Z`.** Options: (a) a field of the environment (`Term.v`'s `env` and `eval` change); (b) a jet
+  constructor carrying the hash, `SigAllHash (h : Z)`, written in a section; (c) the jet as the existing `Const`
+  of a section variable. The jet's type is ONE -> TWO^256 and its value depends only on the transaction, so on
+  its only input it is that word, and `Const 8 x` evaluates to it on `VUnit` (and fails otherwise, as an
+  ill-typed input would). Tried (b) first: `common/theories/Cert/Lift.v`'s `jet_eq_dec` (`decide equality; apply
+  Nat.eq_dec`) fails on a `Z` argument ("Unable to unify sumbool (@eq nat ..) with sumbool (@eq Z h h0)"), and
+  `Lift.v` is not A's to edit; (a) changes `Term.v`, which every BN254 proof unfolds. Chose (c): only
+  `simpl2rocq.py` changes. After the section, the definitions that use the jet (in `main`: `n25910` and the ones
+  above it) take `sighash` as their first argument, so a theorem about `main sighash` holds for every
+  transaction. `--outside` refuses to leave out a definition that reads it. BN254's M7b can use the same.
+- D-A-02 (2026-12-10) **The six jets read their input as the C does, and are tested by `gen_tests.py --jets`.**
+  Checked against rust-simplicity's `simplicity-sys` 0.9.0 C (`jets-secp256k1.c`, `jets.c`; the roadmap says
+  0.8, the 0.9 sources are the ones on this machine, `../rust-simplicity`): `read_scalar` reduces mod n_s,
+  `read_fe` mod p_s, so `scalar_is_zero a` is `a mod n_s = 0` and `fe_is_zero a` is `a mod p_s = 0`;
+  `scalar_negate a` is `(−a) mod n_s`; `sha_256_iv` writes the 8 IV words, one 256-bit word (Sha256.v's `IV`);
+  `and_8`, `is_zero_64` are the `AND_`/`IS_ZERO_` macros. `JetTests.v` is listed in A's `_CoqProject` block and
+  rewritten by `just bls::jet-tests` (`../common/justfile` is not A's). `Sha256Tests.v` is unchanged by the new
+  generator (checked by `cmp`). The generated BN254 modules are unchanged by the new translator (compared from
+  line 2 on: line 1 holds the source path, which differs between worktrees).
+- D-A-03 (2026-12-10) **`Generated/Main.v`, the whole of `main`, is written by `gen-impl` and compiled only by
+  `prove-run`.** It compiles in 147 s and needs 13.2 GB resident (14.1 GB peak) for a 205 MB `.vo`: on this 24 GB
+  machine, every `prove` from clean would pay it, and two tracks building at once could run out of memory. As in
+  BN254 (`Verifier.v` only in `prove-run`), the proofs use parts cut with `--only`/`--sub`. `prove-run` compiles it
+  with `rocq compile` (it is not in `_CoqProject`, because `prove` builds every `bls12-381/` line). A2 decides how
+  `Run/RunVerifier.v`, which needs it, is listed.
+- D-A-04 (2026-12-10) **The port of `pairing.relations`.** Only the check with B a variable point (`lines_b`, B
+  fixed, serves fflonk: D-G-08). `values` has `vf` (the committed f, 12 coefficients, [] elsewhere) in place of
+  BN254's `va`, and `vwin` as the a's of each step's factors. The state carries `lfl`, the last committed value,
+  for `last_relation`'s conj(f). `combine_rels` takes the elements r and r2 (from_mont of the challenge's word and
+  of its low 128 bits, `pairing.combine`); that they are made so from the word is A10's. `frob_w` starts from its
+  first term, as the generator (BN254's from `k 0`). `COMMIT` is written out, and `commit_schedule` proves it is
+  `schedule 171` over `deg_ring` (a port of `DegRing` and `_shape`). It imports `Base.Params` only (`Base.Zp` is
+  not needed: the constants 2 and 3 replace BN254's `half3`).
 
 ## Log
 
 - 2026-12-10: roadmap written by the coordinator. Not started.
+- 2026-12-10: track A started after G0 (`6d8fe1d`), in the same session as the coordinator (D-G-13). `just bls::prove`
+  in the fresh worktree, without BN254's generated files: 17 s, `bls12-381: built 3 files`.
+- 2026-12-10: A1 boxes 1–3 and A3 boxes 1–2 done (one session). `Main.v` translation 0.2 s, compile 147 s, 13.2 GB.
+  `Relations.v` 0.9 s, `RelTest.v` 8 s, `RelationsTest.v` 30 s, `JetTests.v` 0.4 s. Trap: a jet constructor with a
+  `Z` argument breaks `Lift.v`'s `jet_eq_dec` (D-A-01). A4's Extra High effort: the user switched to it on
+  2026-12-10.

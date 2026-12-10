@@ -90,6 +90,10 @@ bls12-381/theories/Base/Params.v
 bls12-381/theories/Base/Zp.v
 bls12-381/theories/Base/OnCurve.v
 # ---- BLS12381 track A (impl): add your files on the lines just above the end marker
+common/theories/Tests/JetTests.v
+bls12-381/theories/Pairing/Relations.v
+bls12-381/theories/Generated/RelTest.v
+bls12-381/theories/Tests/RelationsTest.v
 # ---- end of track A
 #
 #

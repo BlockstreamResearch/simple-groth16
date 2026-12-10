@@ -8,6 +8,12 @@
 Makefile.rocq
 Makefile.rocq.conf
 .Makefile.rocq.d
+# bls12-381/justfile's build, without groth16-bn254's files
+_CoqProject.bls
+Makefile.bls
+Makefile.bls.conf
+.Makefile.bls.d
 
 # written by `just prove` (common/tools/simpl2rocq.py, common/tools/wit2rocq.py, groth16-bn254/tools/rel2rocq.py) from the .simpl files and the fixtures
 groth16-bn254/theories/Generated/
+bls12-381/theories/Generated/

@@ -1,5 +1,7 @@
-# The verifiers on BLS12-381 (logical root BLS12381): not started, see README.md.  A module of ../justfile
-# (`just bls::main` there), or run here.  Recipes run in this folder; the Rocq build runs in proofs/.
+# The verifiers on BLS12-381 (logical root BLS12381): see README.md and CLAUDE.md.  A module of ../justfile
+# (`just bls::prove` there), or run here.  Recipes run in this folder; the Rocq build runs in proofs/.
+# Two tracks write proofs here at the same time (CLAUDE.md, Ownership): track A edits only gen-impl, prove-run and
+# the recipes under `# ---- track A`; track B only gen-math and the recipes under `# ---- track B`.
 set minimum-version := '1.38.0'
 
 python := env('PYTHON', 'python3')
@@ -8,6 +10,8 @@ fixture := '../../examples/multiplier_bls12381'
 out := '../../build/proofs/bls12-381'
 # the curve-independent translators
 common := '../common/tools'
+# written by gen-impl and gen-math, not committed
+gen := 'theories/Generated'
 
 # List the recipes.
 default:
@@ -22,17 +26,37 @@ main:
 translate: main
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ out }}/Main.v
 
-# Build bls12-381/theories (nothing yet: the first file also adds `-Q bls12-381/theories BLS12381` to _CoqProject).
-prove:
+# Build every bls12-381/ file of _CoqProject, after what gen-impl and gen-math write.  The makefile is made from
+# _CoqProject without groth16-bn254's files, so this part builds without BN254's generated files.
+prove: gen-impl gen-math
     #!/usr/bin/env bash
     set -euo pipefail
     cd ..
     targets=$(grep '^bls12-381/.*\.v$' _CoqProject | sed 's/\.v$/.vo/' || true)
     if [ -z "$targets" ]; then echo 'bls12-381: no proofs yet'; exit 0; fi
-    rocq makefile -f _CoqProject -o Makefile.rocq
-    make -f Makefile.rocq -j $targets
+    grep -v '^groth16-bn254/.*\.v$' _CoqProject > _CoqProject.bls
+    rocq makefile -f _CoqProject.bls -o Makefile.bls
+    make -f Makefile.bls -j $targets
+    echo "bls12-381: built $(echo $targets | wc -w | tr -d ' ') files"
 
-# Remove this part's Rocq build and what `main` wrote.
+# Remove this part's Rocq build, its generated files and what `main` wrote.
 clean:
-    rm -rf -- {{ out }}
+    rm -rf -- {{ out }} {{ gen }}
+    rm -f -- ../_CoqProject.bls ../Makefile.bls ../Makefile.bls.conf ../.Makefile.bls.d
     if [ -d theories ]; then find theories \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' \) -delete; fi
+
+# ---- track A (implementation): gen-impl, prove-run and the recipes below, down to the track B marker
+
+# Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
+gen-impl:
+    @true
+
+# Run main in the model on the fixture's witness (A2).
+prove-run: prove
+    @echo 'bls12-381: no run yet (A2)'
+
+# ---- track B (math): gen-math and the recipes below
+
+# Write track B's generated files into theories/Generated (Keys*.v).
+gen-math:
+    @true

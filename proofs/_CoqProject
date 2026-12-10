@@ -1,10 +1,10 @@
 # Three parts, three logical roots:
 #   Common    curve- and protocol-independent: the Simplicity model, primality certificates, the group law
 #   BN254     the Groth16 verifier on BN254 (M0-M6a done, see groth16-bn254/roadmap.md)
-#   BLS12381  the verifiers on BLS12-381: not started (bls12-381/README.md); add
-#             -Q bls12-381/theories BLS12381 with its first file
+#   BLS12381  the verifiers on BLS12-381 (bls12-381/CLAUDE.md): Base/ (G0, frozen), then a block per track
 -Q common/theories Common
 -Q groth16-bn254/theories BN254
+-Q bls12-381/theories BLS12381
 
 common/theories/Simplicity/Value.v
 common/theories/Simplicity/Sha256.v
@@ -86,3 +86,12 @@ groth16-bn254/theories/Tests/RelationsTest.v
 groth16-bn254/theories/Check.v
 groth16-bn254/theories/Generated/Witness.v
 groth16-bn254/theories/Run/RunVerifier.v
+bls12-381/theories/Base/Params.v
+bls12-381/theories/Base/Zp.v
+bls12-381/theories/Base/OnCurve.v
+# ---- BLS12381 track A (impl): add your files on the lines just above the end marker
+# ---- end of track A
+#
+#
+# ---- BLS12381 track B (math): add your files on the lines just above the end marker
+# ---- end of track B

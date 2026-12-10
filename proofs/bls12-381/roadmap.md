@@ -7,10 +7,11 @@ them here. Read [CLAUDE.md](CLAUDE.md) first.
 
 ## Resume here
 
-- **Stopped at:** the plan is written (2026-12-10). **Next: G0**, in one session, before either track starts.
-- **Track A** ([roadmap-impl.md](roadmap-impl.md)): not started.
+- **Stopped at:** G0 done (2026-12-10), except starting track B's session. **Next:** the tracks; the coordinator
+  waits for G1. Track B starts when the user opens its session in `../simple-groth16-bls-math` (G0, last box).
+- **Track A** ([roadmap-impl.md](roadmap-impl.md)): started 2026-12-10 by this session (D-G-13).
 - **Track B** ([roadmap-math.md](roadmap-math.md)): not started.
-- **G0 commit:** not yet. Both track branches start from it.
+- **G0 commit:** the commit `bls: G0 base` on `feat/rocq-proofs-bls` (its hash: `git log --format=%h -1 --grep='bls: G0 base'`). Both track branches start from it.
 
 ## Target (pins)
 
@@ -116,10 +117,10 @@ A new axiom is a decision for the coordinator and the user, never for a track al
 
 ### G0: The base, before the split (coordinator, one session)
 
-- [ ] `theories/Base/Params.v`, `Base/Zp.v` and `Base/OnCurve.v` as in **Interface** (copied from BN254, as CLAUDE.md
+- [x] `theories/Base/Params.v`, `Base/Zp.v` and `Base/OnCurve.v` as in **Interface** (copied from BN254, as CLAUDE.md
   says). `vm_compute` checks: p and r against x and against `ref.P`, `ref.R`; `steps_count`; `FROB1_2` and
   `FROB1_3` against their definitions as powers of ξ (on Z pairs).
-- [ ] `../_CoqProject`: add `-Q bls12-381/theories BLS12381`, the three `Base/` files, and the two blocks:
+- [x] `../_CoqProject`: add `-Q bls12-381/theories BLS12381`, the three `Base/` files, and the two blocks:
   ```text
   # ---- BLS12381 track A (impl): add your files on the lines just above the end marker
   # ---- end of track A
@@ -128,11 +129,15 @@ A new axiom is a decision for the coordinator and the user, never for a track al
   # ---- BLS12381 track B (math): add your files on the lines just above the end marker
   # ---- end of track B
   ```
-- [ ] `../.gitignore` (`proofs/.gitignore`): `bls12-381/theories/Generated/`.
-- [ ] `justfile`: `prove` depends on `gen-impl` and `gen-math` (stubs that do nothing), then builds every
+- [x] `../.gitignore` (`proofs/.gitignore`): `bls12-381/theories/Generated/`.
+- [x] `justfile`: `prove` depends on `gen-impl` and `gen-math` (stubs that do nothing), then builds every
   `bls12-381/` file of `_CoqProject`. Add `prove-run` (a stub) and the section markers `# ---- track A` and
   `# ---- track B`. `just prove` in `proofs/` is green for all three parts; quote it.
-- [ ] Commit (`bls: G0 base`), and write the hash under **Resume here**. Then make the worktrees:
+  Done: `Params.v` (`r_of_x`, `p_of_x`, `p_div3`, `frob1_2_def`, `frob1_3_def`, `psi_x_inv`, `psi_y_inv`,
+  `twist_b_xi`, `ate_bits_ok`, `steps_count`: 63 D, 5 A, 68), `Zp.v` (`Zp_ring`, `half3_spec`), `OnCurve.v`
+  (`on_g1`, `on_g2`). `bls::prove` builds from `_CoqProject.bls` (D-G-11). From clean: `just bls::prove` 17 s
+  (`bls12-381: built 3 files`); `just bn254::prove` 12 min 38 s, 211 "Closed under the global context".
+- [x] Commit (`bls: G0 base`), and write the hash under **Resume here**. Then make the worktrees:
   ```bash
   git worktree add ../simple-groth16-bls-impl -b feat/rocq-bls-impl feat/rocq-proofs-bls
   ```
@@ -243,8 +248,38 @@ A new axiom is a decision for the coordinator and the user, never for a track al
   export; BLS12-381 has none. fflonk comes later.
 - D-G-09 (2026-12-10) **Lemmas that need both tracks go in `Join/`, after the merge** (for example BN254's
   `Math/Fp2.v` pattern, and constants both tracks define), so neither track waits on the other.
+- D-G-10 (2026-12-10) **The toolchain: the switch `CP.2025.08.0~9.0~2025.08` holds Rocq 9.1.1 (OCaml 4.14.2),
+  Stdlib 9.0.0, MathComp 2.6.0 (HB 1.10.4, rocq-elpi 3.7.0); GNU Make 4.4.** The user rebuilt the switch on this
+  machine (the old one was gone). opam chose Stdlib 9.2.0, which moved `FinFun.Injective_map_NoDup` to
+  `Lists/Finite.v`, so `common/theories/Math/Prime.v:100` failed; the user chose to downgrade it ("Downgrade to 9.0.0
+  (Recommended)", 2026-12-10), one package, 1 min. Rocq 9.1's makefiles use grouped targets (`&:`): macOS's GNU Make
+  3.81 stops with "No rule to make target `.Makefile.rocq.d'"; the user installed Homebrew's make, with its
+  `gnubin` first on PATH. CLAUDE.md, step 1, says so. The switch keeps its old name, so no command changes.
+- D-G-11 (2026-12-10) **`just bls::prove` builds from `_CoqProject.bls`, which is `_CoqProject` without
+  groth16-bn254's `.v` files; `../justfile`'s `prove` runs `bn254::prove` before `common::prove`.** On a clean tree
+  (a new worktree, or after `just clean`) a makefile over the whole `_CoqProject` stops at BN254's git-ignored
+  `Generated/FpMul.v`, which only `bn254::prove` writes ("No rule to make target ... FpMul.v, needed by
+  .Makefile.rocq.d"). So `common::prove` failed when run first, and `bls::prove` would have needed BN254's
+  generator in every track's worktree. Found on 2026-12-10 after `just clean`.
+- D-G-12 (2026-12-10) **`Base/Params.v`'s shape.** Beyond the Interface table: `PSI_X`, `PSI_Y` (BLS's ψ multiplies by
+  the inverses of `FROB1_2`, `FROB1_3`, `ref.g2_frobenius`; `psi_x_inv`, `psi_y_inv`), `f2pow` by binary digits
+  (for `frob1_2_def`, `frob1_3_def`: about 8 s each with `Qed`; the file takes 17 s), `bits_lsb`/`bits_val` and
+  `ate_bits_ok` (|x| has 64 bits, top bit 1), `p_bits`, `r_bits`, `p_mod6`, `p_mod4`. `FROB_W` is one list (only
+  t = π(w) is used), and its value is left to B5. p is a plain `Definition` of a Z literal: the `PNI` seal is for
+  MathComp's nat conversions, so B makes it in its own files. `kind` is `KD | KA`. `Base/Zp.v` is BN254's `Cert/Zp.v`
+  with p from `Base.Params` (it keeps `half3`); it is curve-independent but for p (a candidate for `common/` at
+  G5, as a functor over p). No Python tool (`tools/params.py`): the constants were printed once from `ref.py`,
+  `poly.py`, `pairing.py`, and each is checked in Rocq.
+- D-G-13 (2026-12-10) **This session does G0 and then continues as track A.** The user: "you can cancel it and start
+  to workin on bls12-381, I want you to do roadmap-impl part"; asked whether to do G0 first, they chose "G0, then A1
+  (Recommended)". Track A runs in the worktree `../simple-groth16-bls-impl` on `feat/rocq-bls-impl`; track B is not
+  started.
 
 ## Log
 
 - 2026-12-10: Plan written: CLAUDE.md, this file, roadmap-impl.md and roadmap-math.md. `just bls::main` regenerated
   `main` (5 s); pins recorded under **Target**.
+- 2026-12-10: Toolchain rebuilt (D-G-10). `just bls::main` again: key and `main` sha256 match the pins (4 s).
+- 2026-12-10: G0 done. `Base/Params.v` 17 s (two `f2pow` checks, 8 s each), `Zp.v`, `OnCurve.v` under 1 s. BN254 on
+  Rocq 9.1.1 from clean: 12 min 38 s, 211 closed (the old switch's times are in `../groth16-bn254/roadmap.md`).
+  Trap: `**Ownership**)` in a comment ends it (`*)`).

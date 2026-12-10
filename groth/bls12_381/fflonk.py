@@ -12,15 +12,21 @@ shared, with the curve as a parameter.  What differs here:
                16 + 32 bytes, checks the 384 bits below p, and makes the element from the two words.
   F_r          r has 255 bits: fr.py.  A challenge c is checked by digest - c = 0 (mod r), one
                reduction.  A hint (an inverse) is a word with its top bit 0.
-  MSM          msm.py: a coordinate is an element of two words; an addition's only hint is an inverse.
-  pairing      e(-(A1 - C0), [1]_2) e(W2, [x]_2) e(-C0, [1]_2) = 1 by the check of the Groth16 verifier
-               with both points of G2 fixed (pairing.py, fixed_b): the lines of [1]_2 and [x]_2 are
-               constants of the program, and the check has no public input.
+  MSM          msm.py: a coordinate is an element of two words; a step of the loop, 2T + Q_1 + Q_2, is one
+               function (G1.step).  Only the four proof points: the MSM's output is T + var_offset for
+               T = q1 C1 + q2 C2 - num0 W1 + y W2, and A1 - C0 = T + v G1 with v = -e.
+  pairing      e(-(A1 - C0), [1]_2) e(W2, [x]_2) e(-C0, [1]_2) = 1, written as
+               e(-(T + var_offset), [1]_2) e(W2, [x]_2) e(var_offset - C0, [1]_2) e(-G1, [1]_2)^v = 1,
+               by the check of the Groth16 verifier with both points of G2 fixed (pairing.py, fixed_b):
+               the lines of [1]_2 and [x]_2 are constants of the program, the third pairing is a constant,
+               and v is the check's public input, whose windows select factors of GT from constant tables
+               (as the Groth16 verifier's public inputs).  The fixed-base product v G1 costs 21 M mWU in
+               G1; its 32 window factors cost 12 M.
 
 Witness: w_in holds the public inputs, C1 C2 W1 (each coordinate two words), the evaluations, the 5
 challenge words, the inverse hints, the 8 column words, v, then the pairing check's part
-(pairing.witness_shape: its points are -(A1 - C0) and W2, in Montgomery form).  The MSM's hints
-(wv*, wf*, wz), the pairing check's leaves and Q, and the padding are witness nodes of their own.
+(pairing.witness_shape: its points are -(T + var_offset) and W2, in Montgomery form).  The MSM's hints
+(wv*), the pairing check's leaves and Q, and the padding are witness nodes of their own.
 """
 
 from __future__ import annotations
@@ -96,9 +102,9 @@ def witness(vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int]) -> di
     scal = [o['q1'], o['q2'], (-o['num0']) % R, o['y']]
     var = M.var_witness([proof[k] for k in VAR_POINTS], scal)
     vfix = (-o['e']) % R
-    fix = M.fixed_witness(B.G1_GEN, vfix, M.var_offset())
-    s, final = M.add_hint(var['result'], fix['result'])
-    ensure(B.g1_add(s, vk['C0']) == v['A1'], 'A1')
+    # A1 = C0 + (the variable-base sum) + v G1; the program has the sum plus var_offset()
+    s = B.g1_add(var['result'], M.neg(M.var_offset()))
+    ensure(B.g1_add(B.g1_add(s, B.g1_mul(B.G1_GEN, vfix)), vk['C0']) == v['A1'], 'A1')
     scalar_checks(X, o, var['cols'], vfix, R, LAM)
     return {
         'pub': list(pub),
@@ -109,9 +115,7 @@ def witness(vk: dict[str, Any], proof: dict[str, Any], pub: Sequence[int]) -> di
         'cols': var['cols'],
         'v': vfix,
         'var': var,
-        'fix': fix,
-        'final': final,
-        'S': s,
+        'T': var['result'],
         'W2': proof['W2'],
         'ref': v,
     }
@@ -144,11 +148,17 @@ class Fflonk:
         self.n = vk['nPublic']
         ensure(self.n >= (2 if bind else 1), 'public inputs: at least 1, and 2 for the binding')
         self.n_inv = N_INV_FIXED + max(1, self.n)
-        const = B.miller_loop(B.g1_neg(vk['C0']), B.G2_GEN)
-        self.pc = PairingCheck(fp, vk['X_2'], const, [B.Fp12.one()], [], fixed_b=B.G2_GEN)
+        # e(-(A1 - C0), [1]_2) = e(-T', [1]_2) e(var_offset, [1]_2) e(-G1, [1]_2)^v for the MSM's output
+        # T' = T + var_offset and v = -e: the constant takes C0 and the offset, and v is the check's public
+        # input, its windows' factors from tables of e(-G1, [1]_2)
+        c0 = B.g1_add(M.var_offset(), B.g1_neg(vk['C0']))
+        ensure(c0 is not None, 'C0 is the MSM offset')
+        assert c0 is not None
+        const = B.miller_loop(c0, B.G2_GEN)
+        gt = [B.Fp12.one(), *pairing.gt_constants([B.g1_neg(B.G1_GEN)], B.G2_GEN)]
+        self.pc = PairingCheck(fp, vk['X_2'], const, gt, fixed_b=B.G2_GEN)
         self.g1 = M.G1(fp)
         self.var = M.VarMsm(fp, prefix='wv')
-        self.fixed = M.FixedMsm(fp, prefix='wf', extra=M.var_offset())
         self.parts: dict[str, int] = {}
 
     # the witness
@@ -185,7 +195,7 @@ class Fflonk:
             ensure(sighash is not None, 'the sighash')
             assert sighash is not None
             ensure(list(pub[:2]) == sighash_limbs(sighash), 'the first two public inputs are not the sighash')
-        w['pairing'] = self.pc.prover.witness([(M.neg(w['S']), B.G2_GEN), (w['W2'], self.vk['X_2'])], [])
+        w['pairing'] = self.pc.prover.witness([(M.neg(w['T']), B.G2_GEN), (w['W2'], self.vk['X_2'])], [w['v']])
         ensure(w['pairing'] is not None, 'pairing witness')
         return w
 
@@ -214,10 +224,7 @@ class Fflonk:
             pairing.witness_value(w['pairing']),
         ]
         nodes = {'w_in': wbalanced(main), **pairing.witness_nodes(w['pairing'])}
-        nodes.update(var_nodes(w['var']))
-        for j, h in enumerate(w['fix']['hints']):
-            nodes[f'wf{j}'] = _H(h)
-        nodes['wz'] = _H(w['final'])
+        nodes.update(M.var_nodes(w['var']))
         nodes.update(Padding.value(pad))
         return nodes
 
@@ -232,8 +239,8 @@ class Fflonk:
             'ranges': self.ranges(pub, pts, ev, ch, v),
             'transcript': self.transcript(pub, pts, ev, ch),
             'opening': self.opening(pub, ev, ch, inv, cols, v),
-            'msm': self.msm(pts, cols, v, ppts),
-            'pairing': self.pairing(ppts, ac, rz),
+            'msm': self.msm(pts, cols, ppts),
+            'pairing': self.pairing(v, ppts, ac, rz),
         }
         if self.bind:
             parts['binding'] = limbs_check(be, pub[0], pub[1])
@@ -336,29 +343,27 @@ class Fflonk:
             ]
         )
 
-    def msm(self, pts: Any, cols: Any, v: Any, ppts: Any) -> E:
-        """A1 - C0 from the points and the words, against the pairing's first point (its negation); the
-        proof's points on the curve (the pairing check does it for W2)."""
+    def msm(self, pts: Any, cols: Any, ppts: Any) -> E:
+        """T + var_offset from the points and the words, against the pairing's first point (its negation);
+        the proof's points on the curve (the pairing check does it for W2)."""
         fp, be, g1 = self.fp, self.be, self.g1
         U = self.pc.U
         norm = lambda w: g1._fits(fp.normalize(U(w)), M.TB, 'a normalised point')
         vals = [
             [[g1._fits(self.element(x), M.TB, 'x'), g1._fits(self.element(y), M.TB, 'y')] for x, y in pts],
             [norm(ppts[2]), norm(ppts[3])],  # W2
-            [norm(ppts[0]), norm(ppts[1])],  # -(A1 - C0)
+            [norm(ppts[0]), norm(ppts[1])],  # -(T + var_offset)
             [Val(w, WORD_MAX) for w in cols],
-            Val(v, WORD_MAX),
         ]
 
         def body(a):
-            p3, w2, ps, cw, vw = a
+            p3, w2, ps, cw = a
             four = fp.const(4)
             on_curve = [
                 fp.zero_check(fp.dot([(y, y), (fp.dot([(x, x)]), x, -1)], minus=[four], fold=False)).e for x, y in p3
             ]
             points = [[x.e, y.e] for x, y in p3] + [[w2[0].e, w2[1].e]]
-            t, col_checks = self.var.program(points, [c.e for c in cw])
-            s = g1.add(t, self.fixed.program(vw.e), be.witness('wz', '2^512', 512))
+            s, col_checks = self.var.program(points, [c.e for c in cw])
 
             def cmp(acc, lift):
                 sx, sy = be.split(acc[0], [E('', 512, 0)] * 2)
@@ -371,8 +376,8 @@ class Fflonk:
 
         return fp.scope(vals, body)
 
-    def pairing(self, ppts: Any, ac: Any, rz: Any) -> E:
-        out = self.pc.program({'x': [], 'words': []}, ppts, ac, rz)
+    def pairing(self, v: Any, ppts: Any, ac: Any, rz: Any) -> E:
+        out = self.pc.program({'x': [Val(v, R - 1)], 'words': [v]}, ppts, ac, rz)
         self.pairing_parts = dict(self.pc.parts)
         return out
 
@@ -390,20 +395,3 @@ class Fflonk:
         nodes = [name for name, expr, _ in be.em.defs if expr == 'witness']
         ensure(all(uses.get(name) == 1 for name in nodes), 'a witness node is read more than once')
         return be.em.text(), g, 2 * (100 + g.witness_bits()) + body.c
-
-
-def var_nodes(w: dict[str, Any], prefix: str = 'wv') -> dict[str, WSpec]:
-    """The witness nodes of msm.var_witness's hints, as VarMsm reads them."""
-    nodes = {}
-    for g, hs in enumerate(w['tables']):
-        for j, h in enumerate(hs):
-            nodes[f'{prefix}t{g}_{j}'] = _H(h)
-    bits = len(w['steps'])
-    for si, hs in enumerate(w['steps']):
-        j = bits - 1 - si
-        it = iter(hs)
-        if si:
-            nodes[f'{prefix}s{j}d'] = _H(next(it))
-        for g in range(len(w['tables'])):
-            nodes[f'{prefix}s{j}a{g}'] = _H(next(it))
-    return nodes

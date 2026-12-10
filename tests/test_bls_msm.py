@@ -104,24 +104,19 @@ def group_law(rng):
     lo, hi = next(F.split(F.to_mont(h[0]) + j * P) for j in range(64) if F.split(F.to_mont(h[0]) + j * P)[0] >> 254)
     vals = elems(t) + elems(q) + [('e', (lo << 256) | hi)]
     run('g1_add_hint_range', vals, build(True, s), {}, ok=False)
+    # 2T + Q1 + Q2 in one step (G1.step) from the entries Q1 and -Q2 with the signs 1, 0; the running
+    # product A times x_Q2 - x_V
+    q2 = rand_point(rng)
+    v, hs, pr = M.step_hint(t, [q, q2])
+    assert v == B.g1_add(B.g1_add(B.g1_add(t, t), q), q2)
+    acc0 = rng.randrange(1, P)
+    acc1 = acc0 * pr % P
+    g = M.G1(F.Fp(Num()))
+    out, a1 = g.step([M.mont(t), M.mont([acc0])[0]], [M.mont(q), M.mont(M.neg(q2))], [1, 0], M.mont(hs))
+    assert [plain(x) for x in out] == list(v) and plain(a1) == acc1
+    # in the harness through the MSMs below (one group: a case on one sign; GLV: two groups, the running
+    # product and its inverse), and the fflonk verifier's tampered witnesses
     print('group law: ok')
-
-
-def var_nodes(w, prefix='wv'):
-    """The witness nodes of var_witness's hints."""
-    nodes = {}
-    for g, hs in enumerate(w['tables']):
-        for j, h in enumerate(hs):
-            nodes[f'{prefix}t{g}_{j}'] = wspec(elems(h))
-    bits = len(w['steps'])
-    for si, hs in enumerate(w['steps']):
-        j = bits - 1 - si
-        it = iter(hs)
-        if si:
-            nodes[f'{prefix}s{j}d'] = wspec(elems(next(it)))
-        for g in range(len(w['tables'])):
-            nodes[f'{prefix}s{j}a{g}'] = wspec(elems(next(it)))
-    return nodes
 
 
 def var_msm(rng, n_points, bits, name):
@@ -147,7 +142,7 @@ def var_msm(rng, n_points, bits, name):
         t, checks = M.VarMsm(fp, bits=bits).program(pts_a, a[n:])
         return fp.be.checks(checks + [check_point(fp, t, expect)])
 
-    nodes = var_nodes(w)
+    nodes = M.var_nodes(w)
     r = run(name, vals, build, nodes)
     return r, w, vals, build, nodes
 
@@ -158,8 +153,7 @@ def main():
     _, _, vals, build, nodes = var_msm(rng, 4, 8, 'var_msm_8bit')
     # a wrong step hint, and a column word with a bit above its width
     bad = dict(nodes)
-    k = next(n for n in bad if n.endswith('a0') and 's3' in n)
-    bad[k] = wspec([('e', 1)])
+    bad['wvs3'] = wspec([('e', 1), ('e', 1)])  # one group: d_1 and lambda_2
     run('var_msm_bad_hint', vals, build, bad, ok=False)
     v2 = list(vals)
     v2[-1] = ('w', v2[-1][1] | 1 << 200)

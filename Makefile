@@ -12,8 +12,8 @@ HARNESS_TESTS := fp curve pairing pairing_fixed g2_check binding groth16 inputs2
 	bls_fp bls_msm bls_groth16 bls_fflonk bls_example
 # and the plain-Python ones: poly, invariants (what the generator refuses), tools (what the command-line
 # tools refuse), liquid (tools/liquid.py with its chain faked), and bn254_ref, which checks the reference
-# against py_ecc
-TESTS := $(HARNESS_TESTS) poly invariants tools liquid
+# against py_ecc; bls_pairing, the facts about BLS12-381 the pairing check relies on
+TESTS := $(HARNESS_TESTS) poly invariants tools liquid bls_pairing
 
 .PHONY: help harness test $(addprefix test-,$(TESTS)) test-bn254_ref test-bls_inputs2 bench example example-uprog fflonk-demo noir-demo lint fmt
 
@@ -48,7 +48,7 @@ test-bls_inputs2: harness
 test-fflonk_keccak test-fflonk_sha256: test-fflonk_%: harness
 	$(PYTHON) tests/test_fflonk.py $*
 
-test-poly test-invariants test-tools test-liquid test-bn254_ref: test-%:
+test-poly test-invariants test-tools test-liquid test-bls_pairing test-bn254_ref: test-%:
 	$(PYTHON) tests/test_$*.py
 
 bench: harness

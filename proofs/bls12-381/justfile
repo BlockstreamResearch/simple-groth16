@@ -1,0 +1,38 @@
+# The verifiers on BLS12-381 (logical root BLS12381): not started, see README.md.  A module of ../justfile
+# (`just bls::main` there), or run here.  Recipes run in this folder; the Rocq build runs in proofs/.
+set minimum-version := '1.38.0'
+
+python := env('PYTHON', 'python3')
+# The key the proofs will be about: the repository's BLS12-381 example (a toy setup, examples/README.md).
+fixture := '../../examples/multiplier_bls12381'
+out := '../../build/proofs/bls12-381'
+# the curve-independent translators
+common := '../common/tools'
+
+# List the recipes.
+default:
+    @just --list
+
+# Write simple-groth16's BLS12-381 Groth16 program for the fixture's key (one public input) into build/proofs/bls12-381.
+main:
+    mkdir -p {{ out }}
+    {{ python }} ../../tools/groth16_snarkjs.py program {{ fixture }}/verification_key.json --values 1 --out {{ out }}/main
+
+# Translate main into Rocq, as a check of the model: it stops at the first jet that common/theories/Simplicity lacks.
+translate: main
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ out }}/Main.v
+
+# Build bls12-381/theories (nothing yet: the first file also adds `-Q bls12-381/theories BLS12381` to _CoqProject).
+prove:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ..
+    targets=$(grep '^bls12-381/.*\.v$' _CoqProject | sed 's/\.v$/.vo/' || true)
+    if [ -z "$targets" ]; then echo 'bls12-381: no proofs yet'; exit 0; fi
+    rocq makefile -f _CoqProject -o Makefile.rocq
+    make -f Makefile.rocq -j $targets
+
+# Remove this part's Rocq build and what `main` wrote.
+clean:
+    rm -rf -- {{ out }}
+    if [ -d theories ]; then find theories \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' \) -delete; fi

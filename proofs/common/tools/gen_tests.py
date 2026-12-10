@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Write theories/Tests/Sha256Tests.v: SHA-256 (theories/Simplicity/Sha256.v) and the
-sha_256_ctx_8_* jets checked against Python's hashlib.
+sha_256_ctx_8_* jets checked against Python's hashlib; or, with --jets, theories/Tests/JetTests.v: the jets
+that BLS12-381's program added to theories/Simplicity/Jets.v, checked against Python's integers.
 
     gen_tests.py theories/Tests/Sha256Tests.v
+    gen_tests.py --jets theories/Tests/JetTests.v
 
-The random adds use a fixed seed, so the file is the same on every run.
+The random values use a fixed seed, so each file is the same on every run.
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import random
 import sys
 
@@ -43,7 +46,56 @@ def z(b: bytes) -> str:
     return '0x' + (b.hex() or '0')
 
 
+JET_HEADER = '''(** * Tests of the jets BLS12-381's program added, against Python
+
+    [scalar_negate], [scalar_is_zero], [fe_is_zero], [is_zero_64], [and_8] and [sha_256_iv] ([Jets.v]) on
+    edge cases and random words, as Simplicity's C computes them ([jets-secp256k1.c]: the input is read reduced,
+    mod n_s or p_s; [jets.c]).  Each expected value is Python's ([tools/gen_tests.py --jets] writes this file).
+    [sha_256_iv] is checked against its definition in FIPS 180-4: the first 32 bits of the fractional parts of
+    the square roots of the first 8 primes. *)
+
+From Stdlib Require Import ZArith.
+From Common Require Import Simplicity.Value Simplicity.Sha256 Simplicity.Jets.
+Open Scope Z_scope.
+'''
+
+P_S = 2**256 - 2**32 - 977
+N_S = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
+def jet_tests(out: str) -> None:
+    rng = random.Random(2)
+    lines = [JET_HEADER]
+
+    def ex(name: str, lhs: str, rhs: str) -> None:
+        lines.append(f'Example {name} : {lhs} = {rhs}.\nProof. vm_compute. reflexivity. Qed.\n')
+
+    def bit(b: bool) -> str:
+        return f'Some (bit {"true" if b else "false"})'
+
+    words = [0, 1, N_S - 1, N_S, N_S + 1, P_S - 1, P_S, P_S + 1, 2**256 - 1] + [rng.getrandbits(256) for _ in range(4)]
+    for i, a in enumerate(words):
+        ex(f'scalar_negate_{i}', f'jet_sem ScalarNegate (encode 8 {a:#x})', f'Some (encode 8 {(-a) % N_S:#x})')
+        ex(f'scalar_is_zero_{i}', f'jet_sem ScalarIsZero (encode 8 {a:#x})', bit(a % N_S == 0))
+        ex(f'fe_is_zero_{i}', f'jet_sem FeIsZero (encode 8 {a:#x})', bit(a % P_S == 0))
+    for i, a in enumerate([0, 1, 2**63, 2**64 - 1, rng.getrandbits(64)]):
+        ex(f'is_zero_64_{i}', f'jet_sem IsZero64 (encode 6 {a:#x})', bit(a == 0))
+    for i in range(6):
+        a, b = rng.getrandbits(8), rng.getrandbits(8)
+        ex(f'and_8_{i}', f'jet_sem And8 (VPair (encode 3 {a:#x}) (encode 3 {b:#x}))', f'Some (encode 3 {a & b:#x})')
+    primes = [2, 3, 5, 7, 11, 13, 17, 19]
+    iv = 0
+    for q in primes:  # floor(frac(sqrt(q)) 2^32) = floor(sqrt(q 2^64)) mod 2^32
+        iv = (iv << 32) | (math.isqrt(q << 64) & 0xFFFFFFFF)
+    ex('sha_256_iv_0', 'jet_sem Sha256Iv VUnit', f'Some (encode 8 {iv:#x})')
+    with open(out, 'w') as f:
+        f.write('\n'.join(lines))
+
+
 def main(argv: list[str]) -> None:
+    if len(argv) == 3 and argv[1] == '--jets':
+        jet_tests(argv[2])
+        return
     if len(argv) != 2:
         sys.exit(__doc__)
     rng = random.Random(1)

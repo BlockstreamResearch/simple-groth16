@@ -9,9 +9,18 @@ prefix: `bls-impl:`.
 
 ## Resume here
 
-- **Branch:** `feat/rocq-bls-impl` (if the app gave this session another branch, write its name here).
-- **Stopped at:** not started. It needs G0 ticked in [roadmap.md](roadmap.md). Next: A1.
-- **Published for track B:** nothing yet. S1 is `Pairing/Relations.v`, done in A3.
+- **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
+- **Stopped at:** A4's pilot, in progress (2026-12-10). `theories/Examples/FpMulCorrect.v` has `n86_parts` (the
+  product's 9 stages), `tree_eval` (the five word products) and `core_eval` (on any ten lane words, the
+  reduction's stages compute `reduce2_lanes`, by conversion). **Next**, in that file: (1) `lanes_eval`: the
+  lanes stage on `tree_eval`'s value gives the residues of c0 = a0·bL + OFF0, h = a0·bH, c1 = a0·b1 + a1·b0,
+  c2 = a1·b1 (with K3 = OFF0 mod ρ, K5 = OFF0 mod n_s by computation, OFF0 = −ρ²E mod q), and the z lanes are 0;
+  (2) the zero flag (`zf_t`: (Z0, Z1) ∈ {(0,0), (Q0,Q1)}) and `verify`; (3) the bounds: red_tmax, red_t2max <
+  n_s, red_zmax < 2q for a0, b0 < 2^256, a1, b1 < 2^128 (monotone, then `vm_compute`); (4) `fp_mul_correct` both
+  ways, with a shape lemma for ⇒ (destruct the jet results `eqn:` and discriminate the `None` case); n71, n75
+  give a1, b1 < 2^128 through `is_zero_64` on encode 6 (`decode_encode`). Then A7. Check: `cd proofs && just
+  bls::prove` (`bls12-381: built 10 files`).
+- **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
 ## Independence: no math from track B
@@ -76,10 +85,10 @@ The BN254 sources are in `../groth16-bn254/theories/` and `../groth16-bn254/tool
 | BLS file | Copy from (BN254) | What changes | Status |
 | --- | --- | --- | --- |
 | `Run/RunVerifier.v` | `Run/RunVerifier.v` | the BLS fixture; `main` only (BLS has no export) | todo |
-| `Pairing/Relations.v` | `Pairing/Relations.v` (from `ring_ops` on; the F_p2 helpers and constants are in `Base/Params.v`) | `pairing.relations` for BLS: D alone (no N), the ring ops `even`, `full`, `conj_full`, `conj_sub`, M-type lines times w³, additions D·(a_c + w)·l_B·l_C, window factors a − w, `last_relation`, `combine` with r2, `COMMIT` | todo |
-| `Tests/RelationsTest.v`, `tools/rel2rocq.py` | same names | the BLS fixture's witness | todo |
-| `Arith/Constants.v` | `Arith/Constants.v` | q (381 bits); ρ = p_s, n_s, R = ρ², C1 = −q⁻¹ mod ρ; `CRT_RANGE` = ρ·n_s; `FOLD` (A_t, B_t), t < 16 | todo |
-| `Arith/Montgomery.v` | `Arith/Montgomery.v` | two Montgomery steps; both divisions exact; Z ≡ X·Y·R⁻¹ (mod q), with Z's bound; the fold keeps the residue | todo |
+| `Pairing/Relations.v` | `Pairing/Relations.v` (from `ring_ops` on; the F_p2 helpers and constants are in `Base/Params.v`) | `pairing.relations` for BLS: D alone (no N), the ring ops `even`, `full`, `conj_full`, `conj_sub`, M-type lines times w³, additions D·(a_c + w)·l_B·l_C, window factors a − w, `last_relation`, `combine` with r2, `COMMIT` | proven |
+| `Tests/RelationsTest.v`, `tools/rel2rocq.py` | same names | the BLS fixture's witness | proven |
+| `Arith/Constants.v` | `Arith/Constants.v` | q (381 bits); ρ = p_s, n_s, R = ρ², C1 = −q⁻¹ mod ρ; `CRT_RANGE` = ρ·n_s; `FOLD` (A_t, B_t), t < 16 | proven |
+| `Arith/Montgomery.v` | `Arith/Montgomery.v` | two Montgomery steps; both divisions exact; Z ≡ X·Y·R⁻¹ (mod q), with Z's bound; the fold keeps the residue | proven |
 | `Arith/Blocks.v` | `Arith/Blocks.v` | rewritten after `fp.py`: two-word values, a term's 5 or 4 products, the columns, reduction, fold, `plus`/`minus`, `lin`, neg/sub with a multiple of q, the zero and equality checks, the 2^384 check | todo |
 | `Examples/FpMulCorrect.v` | `Examples/FpMulCorrect.v` | the pilot: one two-word product cut from `main` | todo |
 | `Tests/BlocksMain.v` | `Tests/BlocksExport.v`, and the justfile's `samples` list (nodes cut with `simpl2rocq.py --only`) | the blocks are `main`'s text, by conversion | todo |
@@ -120,16 +129,25 @@ A3, A4 and A7 need only A1 (A3 needs only G0). Do A3 early so that track B is ne
 
 This milestone edits `../common/`, which A owns for this purpose only.
 
-- [ ] Add `scalar_negate`, `is_zero_64`, `fe_is_zero`, `scalar_is_zero`, `and_8` and `sha_256_iv` to
+- [x] Add `scalar_negate`, `is_zero_64`, `fe_is_zero`, `scalar_is_zero`, `and_8` and `sha_256_iv` to
   `../common/theories/Simplicity/Jets.v` (their `jet_sem`, after Simplicity's spec and simplicity-sys 0.8's C), and
   to `../common/tools/simpl2rocq.py`'s table. Test the arithmetic ones by computation against Python, in a new
   file `../common/theories/Tests/JetTests.v` written by `gen_tests.py`.
-- [ ] `sig_all_hash`: decide how the model sees the transaction, for example as a field of the environment or as a
+  Done: `Jets.v` (constructors `ScalarNegate`, `ScalarIsZero`, `FeIsZero`, `IsZero64`, `And8`, `Sha256Iv`; lemmas
+  `scalar_negate_word`, `scalar_is_zero_word`, `fe_is_zero_word`, `is_zero_64_word`, `and_8_words`,
+  `sha_256_iv_unit`), `simpl2rocq.py`'s table, `gen_tests.py --jets` → `Tests/JetTests.v` (51 examples, the IV from
+  the square roots of the first 8 primes), `just bls::jet-tests` (D-A-02).
+- [x] `sig_all_hash`: decide how the model sees the transaction, for example as a field of the environment or as a
   section variable. **Log it as a decision**, since BN254's M7b needs the same jet. If BN254's session has already
   added it on `feat/rocq-proofs-bls`, merge that commit instead of writing a second one, and log that.
-- [ ] Check that `just bls::translate` writes `Generated/Main.v` (move its output under `theories/Generated/`, in
+  Done: `jet_sig_all_hash` is translated as `Const 8 sighash` inside `Section Tx` with `Variable sighash : Z`
+  (D-A-01). BN254's session has not added it.
+- [x] Check that `just bls::translate` writes `Generated/Main.v` (move its output under `theories/Generated/`, in
   `gen-impl`), and that it compiles. Record the compile time. If the padding or the binding uses a construct
   the model lacks (`assertl`, `assertr`, hidden nodes), cut it out with `--sub`/`--only` as BN254 did, and log it.
+  Done: `gen-impl` writes `Generated/Main.v` (26,039 definitions, none refused, nothing cut: `main` has no
+  `assertl`, `assertr`, hidden nodes); it compiles in 147 s with 13.2 GB resident (14.1 GB peak), a 205 MB `.vo`,
+  so only `prove-run` compiles it (D-A-03).
 - [ ] Record the sha256 of the translation of the shared step bodies, once A7 has found them (as BN254's
   `functions_sha256`).
 
@@ -147,23 +165,38 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ### A3: `Pairing/Relations.v` and its differential test → S1 (L3 spec)
 
-- [ ] `Pairing/Relations.v` (copy from `ring_ops` on): `pairing.relations`, `last_relation`, `frob_w`,
+- [x] `Pairing/Relations.v` (copy from `ring_ops` on): `pairing.relations`, `last_relation`, `frob_w`,
   `frob_even`, `parities`, `combine` and `schedule`/`COMMIT`, over `ring_ops`, which gains `full` and `conj_full`.
   `num_ring z` is `pairing.NumRing`. It imports `Base.Params` (the F_p2 helpers, `XI`, `FROB*`, `FROB_W`, `STEPS`)
   and `Base.Zp`, and nothing else from BLS12381.
-- [ ] `tools/rel2rocq.py` (copy) and `Tests/RelationsTest.v`: on the fixture's witness, the relations at z and their
+  Done: `values`, `ring_ops` (+ `rfull`, `rconj_full`), `end_point`, `step`, `xpow`, `frob_w`, `frob_even`,
+  `last_relation`, `relations`, `combine_rels` (r and r2 given), `parities`, `num_ring`, `deg_ring`, `shape`,
+  `schedule`, `COMMIT` (written out), `commit_schedule` (= `schedule 171`), `commit_shape` (104 relations, degree
+  158), `commit_count` (33 committed). It imports only `Base.Params` (D-A-04). 0.9 s.
+- [x] `tools/rel2rocq.py` (copy) and `Tests/RelationsTest.v`: on the fixture's witness, the relations at z and their
   combination S are the generator's.
-- [ ] **Publish S1:** commit, then write `Published for track B: Pairing/Relations.v at <hash>` under **Resume
+  Done: `relations_fixture`, `relations_fixture_length`, `combine_fixture`, `steps_fixture`
+  (`Generated/RelTest.v`: 8 s; `Tests/RelationsTest.v`: 30 s; `rel2rocq.py`: 5 s).
+- [x] **Publish S1:** commit, then write `Published for track B: Pairing/Relations.v at <hash>` under **Resume
   here**. After that, changes to `Relations.v` only add to it. A change to an existing definition is a decision
   entry plus a request to track B.
+  Done: published at `c47f2f3` (2026-12-10).
 
 ### A4: Two-word Montgomery and a pilot (L1)
 
-- [ ] `Arith/Constants.v` (copy): q (it must equal `Base.Params.p`, by reflexivity), C1, the CRT constants, `FOLD`
+- [x] `Arith/Constants.v` (copy): q (it must equal `Base.Params.p`, by reflexivity), C1, the CRT constants, `FOLD`
   (the 16 pairs (A_t, B_t), with A_t + B_t·ρ ≡ t·2^252 (mod q) by computation), and the word facts.
-- [ ] `Arith/Montgomery.v` (copy): the two-step reduction. Both divisions are exact; the result is
+  Done: `q_eq`, `q_split` (q = Q0 + Q1 ρ), `C1_spec`, `C3_spec`, `R_inv_spec`, `fold_table_ok` (the 16 pairs: A_t <
+  2^250, B_t <= FOLD1 < 2^132, A_t + B_t ρ ≡ t 2^252 mod q), `FOLD0_bounds` (< 2^253), `fold_room`, `ns_lt_ps`.
+- [x] `Arith/Montgomery.v` (copy): the two-step reduction. Both divisions are exact; the result is
   Z ≡ X·Y·R⁻¹ (mod q); the bound on Z is the one fp.py's docstring gives. The fold keeps the residue, and after
   it the first word is below 2^253 and the second below 2^137.
+  Done: `reduce2` (the jets' computation on the columns' residues, in `Fp._reduce`'s order), `reduce2_spec`
+  (Z ρ² = c0 + 2^128 h + ρ c1 + ρ² c2 + ρ² z + (m + m2 ρ) q; both divisions exact through `step_exact`, `div_rho_exact`),
+  `reduce2_words` (Z0 < ρ, Z = Z0 + Z1 ρ <= `red_zmax`), `reduce2_mod_q` (Z ≡ (…) R⁻¹ + z), `fold2_spec` (Z0' =
+  Z0 mod 2^252 + A_t <= FOLD0, Z1' = Z1 + B_t <= Z1 + FOLD1, same residue). The hypotheses are `Fp._plan`'s
+  bounds (`red_tmax`, `red_t2max` < n_s, `red_zmax` < ρ n_s). Z1' below 2^137 follows from the operands' bounds:
+  A5's blocks state it (D-A-05). All closed, 0.5 s.
 - [ ] Pilot `Examples/FpMulCorrect.v`: cut the smallest product out of `main` (or generate one with fp.py), then
   prove that it accepts exactly the right words, as BN254's `fp_mul_correct` does.
 
@@ -244,8 +277,82 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ## Decisions
 
-- none yet (the decisions behind the split are D-G-01..D-G-09 in `roadmap.md`)
+The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain and G0's are D-G-10..D-G-13.
 
+- D-A-01 (2026-12-10) **`sig_all_hash` is the constant word `Const 8 sighash`, in a section `Tx` with `Variable
+  sighash : Z`.** Options: (a) a field of the environment (`Term.v`'s `env` and `eval` change); (b) a jet
+  constructor carrying the hash, `SigAllHash (h : Z)`, written in a section; (c) the jet as the existing `Const`
+  of a section variable. The jet's type is ONE -> TWO^256 and its value depends only on the transaction, so on
+  its only input it is that word, and `Const 8 x` evaluates to it on `VUnit` (and fails otherwise, as an
+  ill-typed input would). Tried (b) first: `common/theories/Cert/Lift.v`'s `jet_eq_dec` (`decide equality; apply
+  Nat.eq_dec`) fails on a `Z` argument ("Unable to unify sumbool (@eq nat ..) with sumbool (@eq Z h h0)"), and
+  `Lift.v` is not A's to edit; (a) changes `Term.v`, which every BN254 proof unfolds. Chose (c): only
+  `simpl2rocq.py` changes. After the section, the definitions that use the jet (in `main`: `n25910` and the ones
+  above it) take `sighash` as their first argument, so a theorem about `main sighash` holds for every
+  transaction. `--outside` refuses to leave out a definition that reads it. BN254's M7b can use the same.
+- D-A-02 (2026-12-10) **The six jets read their input as the C does, and are tested by `gen_tests.py --jets`.**
+  Checked against rust-simplicity's `simplicity-sys` 0.9.0 C (`jets-secp256k1.c`, `jets.c`; the roadmap says
+  0.8, the 0.9 sources are the ones on this machine, `../rust-simplicity`): `read_scalar` reduces mod n_s,
+  `read_fe` mod p_s, so `scalar_is_zero a` is `a mod n_s = 0` and `fe_is_zero a` is `a mod p_s = 0`;
+  `scalar_negate a` is `(−a) mod n_s`; `sha_256_iv` writes the 8 IV words, one 256-bit word (Sha256.v's `IV`);
+  `and_8`, `is_zero_64` are the `AND_`/`IS_ZERO_` macros. `JetTests.v` is listed in A's `_CoqProject` block and
+  rewritten by `just bls::jet-tests` (`../common/justfile` is not A's). `Sha256Tests.v` is unchanged by the new
+  generator (checked by `cmp`). The generated BN254 modules are unchanged by the new translator (compared from
+  line 2 on: line 1 holds the source path, which differs between worktrees).
+- D-A-03 (2026-12-10) **`Generated/Main.v`, the whole of `main`, is written by `gen-impl` and compiled only by
+  `prove-run`.** It compiles in 147 s and needs 13.2 GB resident (14.1 GB peak) for a 205 MB `.vo`: on this 24 GB
+  machine, every `prove` from clean would pay it, and two tracks building at once could run out of memory. As in
+  BN254 (`Verifier.v` only in `prove-run`), the proofs use parts cut with `--only`/`--sub`. `prove-run` compiles it
+  with `rocq compile` (it is not in `_CoqProject`, because `prove` builds every `bls12-381/` line). A2 decides how
+  `Run/RunVerifier.v`, which needs it, is listed.
+- D-A-04 (2026-12-10) **The port of `pairing.relations`.** Only the check with B a variable point (`lines_b`, B
+  fixed, serves fflonk: D-G-08). `values` has `vf` (the committed f, 12 coefficients, [] elsewhere) in place of
+  BN254's `va`, and `vwin` as the a's of each step's factors. The state carries `lfl`, the last committed value,
+  for `last_relation`'s conj(f). `combine_rels` takes the elements r and r2 (from_mont of the challenge's word and
+  of its low 128 bits, `pairing.combine`); that they are made so from the word is A10's. `frob_w` starts from its
+  first term, as the generator (BN254's from `k 0`). `COMMIT` is written out, and `commit_schedule` proves it is
+  `schedule 171` over `deg_ring` (a port of `DegRing` and `_shape`). It imports `Base.Params` only (`Base.Zp` is
+  not needed: the constants 2 and 3 replace BN254's `half3`).
+- D-A-05 (2026-12-10) **`reduce2` is the jets' computation on integers, one function for every variant.** It
+  takes the exact columns c0, h, c1, c2 and the added value z and reads only their residues (`x mod ρ`, `x mod
+  n_s`), with `fadd`/`fmul`/`sadd`/`smul`/`sneg` for the jets, in the order of `Fp._reduce`'s stages a–e and
+  `_finish`. A reduction without h (`has_h` false) or without z (`has_z` false) is `reduce2` with h = 0 or z = 0:
+  A5 shows the shorter text computes the same words. The hypotheses are the generator's own bounds (`Fp._plan`:
+  t_max, t2_max < n_s, z_max < ρ n_s), so A5 discharges them with the bounds `fp.py` computes. `fold2` selects
+  (A_t, B_t) by t = Z0 / 2^252 (the program selects by the top 4 bits: A5). Rejected: one lemma per variant
+  (BN254's `reduce` had one shape only). Note: n_s < ρ, so a word below ρ is not always below n_s.
+
+- D-A-06 (2026-12-10) **`reduce2` is `reduce2_lanes` on the residues, and a generated reduction is proven equal to
+  `reduce2_lanes` on any lane words.** First tried: evaluate the pilot's whole product (`n86`) symbolically on four
+  witness words in one go (`cbn [eval]` and rewriting each jet). It stopped where b0 is read both whole and in
+  halves (a `match encode 8 b0` that `cbn` cannot reduce, and no Ltac pattern for it), and once that was fixed
+  the integer expressions grew by copying through each stage (61 s for the first Montgomery step, Z1 printed over
+  thousands of lines), too large to compare with `reduce2`. Chose: split n86 into its stages (`parts`, by
+  `match` on the generated term, so nothing is copied by hand), give the tree of products its own lemma (split b0,
+  then join the halves with `join7`), and prove the reduction's stages over ten variables, `core_eval` (about
+  4 s, `reflexivity` after the jets are rewritten). This is the trap "state lemmas for any input". `reduce2_lanes`
+  takes the ten lane words; `reduce2` applies it to `x mod ρ`, `x mod n_s`, and `Montgomery.v`'s proofs are
+  unchanged. A5's block lemmas will use the same split.
+- D-A-07 (2026-12-10) **The pilot program is written by `tools/fp_mul.py`, a new track A tool, with `fp.py`'s own
+  blocks.** Options: cut a product out of `main` (its products are inside the step bodies, with folds, sums and
+  shared environments: hard to isolate), or generate one as BN254's `examples/fp_mul.py`. Chose to generate:
+  `w_in` is two elements; `topz` (the 2^384 checks, as `PairingCheck.topz`) for both; then `fp.zero_check(fp.dot([(a,
+  b)], minus=[E], fold=False))`, so the program uses the cut of b0 into halves (h), a subtracted constant (the z
+  lanes and the offset OFF0), both Montgomery steps and the zero check. The fold is left to A5 (its own test).
+  `gen-impl` writes `build/proofs/bls12-381/fp_mul.simpl` and `Generated/FpMul.v` (88 definitions, 77 jets).
 ## Log
 
 - 2026-12-10: roadmap written by the coordinator. Not started.
+- 2026-12-10: track A started after G0 (`6d8fe1d`), in the same session as the coordinator (D-G-13). `just bls::prove`
+  in the fresh worktree, without BN254's generated files: 17 s, `bls12-381: built 3 files`.
+- 2026-12-10: A1 boxes 1–3 and A3 boxes 1–2 done (one session). `Main.v` translation 0.2 s, compile 147 s, 13.2 GB.
+  `Relations.v` 0.9 s, `RelTest.v` 8 s, `RelationsTest.v` 30 s, `JetTests.v` 0.4 s. Trap: a jet constructor with a
+  `Z` argument breaks `Lift.v`'s `jet_eq_dec` (D-A-01). A4's Extra High effort: the user switched to it on
+  2026-12-10.
+- 2026-12-10: A4 boxes 1–2 done: `Arith/Constants.v` 0.2 s, `Arith/Montgomery.v` 0.5 s, all closed. `just bls::prove`
+  from clean 61 s (8 files). Traps: `rewrite A by lia || rewrite B` parses `lia || rewrite B` as A's side tactic
+  (parenthesize); nested `fadd`s need flattening innermost first (`flat_adds`); `&&` in an Ltac pattern needs
+  `andb`.
+- 2026-12-10: A4 pilot started. `tools/fp_mul.py` → `Generated/FpMul.v` (88 definitions). `FpMulCorrect.v` so far:
+  `n86_parts`, `tree_eval`, `core_eval` (compiles in about 4 s). One-shot symbolic evaluation abandoned (D-A-06).
+  `just bls::prove`: 10 files.

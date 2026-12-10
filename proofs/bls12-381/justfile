@@ -47,13 +47,29 @@ clean:
 
 # ---- track A (implementation): gen-impl, prove-run and the recipes below, down to the track B marker
 
-# Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
-gen-impl:
-    @true
+# The sha256 of main.simpl that track A's proofs are about (roadmap.md, Target): a key or generator that changes it
+# stops gen-impl, and with it prove.
+main_sha256 := '3ed229c8cce63cc3bd21bcd70eb1c22186074d8ee31ab438ff3f0d04dfc2893d'
 
-# Run main in the model on the fixture's witness (A2).
+# The translators keep an unchanged file, so only what changed is rebuilt.
+# Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
+gen-impl: main
+    mkdir -p {{ gen }}
+    test "$(shasum -a 256 {{ out }}/main.simpl | cut -d' ' -f1)" = {{ main_sha256 }} || { echo 'main is not the pinned program (roadmap.md, Target)' >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Main.v
+    {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
+    {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v
+
+# Rewrite ../common/theories/Tests/JetTests.v (committed): the jets A1 added, against Python.
+jet-tests:
+    {{ python }} {{ common }}/gen_tests.py --jets ../common/theories/Tests/JetTests.v
+
+# Compile main's whole translation, Generated/Main.v (2.5 min, 14 GB of memory: not in prove, roadmap-impl.md D-A-03);
+# then run it on the fixture's witness (A2: not yet).
 prove-run: prove
-    @echo 'bls12-381: no run yet (A2)'
+    cd .. && make -f Makefile.bls common/theories/Simplicity/Term.vo
+    cd .. && rocq compile -Q common/theories Common -Q bls12-381/theories BLS12381 bls12-381/theories/Generated/Main.v
 
 # ---- track B (math): gen-math and the recipes below
 

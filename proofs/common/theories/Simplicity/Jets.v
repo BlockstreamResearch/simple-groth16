@@ -6,7 +6,12 @@
     checked against the real jets by running programs (see [README.md]), not proven.
 
     Only the jets the translated programs use are here, and [tools/simpl2rocq.py] refuses any
-    other.  The SHA-256 jets are in [Sha256.v]. *)
+    other.  The SHA-256 jets are in [Sha256.v].
+
+    [sig_all_hash] (ONE -> TWO^256) reads the transaction, so it is not a constructor here: on its only
+    input it gives one word, the transaction's hash, so [simpl2rocq.py] writes it as [Const 8 sighash]
+    inside a section with [Variable sighash : Z].  A program that uses it is a function of the hash, and
+    a theorem about it holds for every transaction. *)
 
 From Stdlib Require Import ZArith Bool Lia.
 From Common Require Import Simplicity.Value Simplicity.Sha256.
@@ -21,7 +26,10 @@ Inductive jet : Type :=
 | Sha256Ctx8Init
 | Sha256Ctx8Add (n : nat)  (* sha_256_ctx_8_add_(2^n): adds 2^n bytes *)
 | Sha256Ctx8Finalize
-| Sha256Block.             (* sha_256_block: TWO^256 × TWO^512 -> TWO^256, one compression *)
+| Sha256Block              (* sha_256_block: TWO^256 × TWO^512 -> TWO^256, one compression *)
+| ScalarNegate | ScalarIsZero | FeIsZero
+| IsZero64 | And8
+| Sha256Iv.                (* sha_256_iv: ONE -> TWO^256, SHA-256's initial midstate *)
 
 (** The secp256k1 field prime and group order: the moduli of the [fe_*] and [scalar_*] jets. *)
 Definition p_s : Z := 2 ^ 256 - 2 ^ 32 - 977.
@@ -71,6 +79,12 @@ Definition jet_sem (j : jet) : value -> option value :=
       | VPair hv bv => match decode 8 hv, decode 9 bv with Some h, Some b => Some (encode 8 (compress h b)) | _, _ => None end
       | _ => None
       end
+  | ScalarNegate => word_op1 8 (fun a => encode 8 ((- a) mod n_s))
+  | ScalarIsZero => word_op1 8 (fun a => bit (a mod n_s =? 0))
+  | FeIsZero => word_op1 8 (fun a => bit (a mod p_s =? 0))
+  | IsZero64 => word_op1 6 (fun a => bit (a =? 0))
+  | And8 => word_op2 3 (fun a b => encode 3 (Z.land a b))
+  | Sha256Iv => fun v => match v with VUnit => Some (encode 8 IV) | _ => None end
   end.
 
 (** ** The jets on words *)
@@ -119,7 +133,31 @@ Section Words.
 
   Lemma eq_256_words : jet_sem Eq256 (VPair (encode 8 x) (encode 8 y)) = Some (bit (x =? y)).
   Proof. apply w2. Qed.
+
+  Lemma scalar_negate_word : jet_sem ScalarNegate (encode 8 x) = Some (encode 8 ((- x) mod n_s)).
+  Proof. apply w1. Qed.
+
+  Lemma scalar_is_zero_word : jet_sem ScalarIsZero (encode 8 x) = Some (bit (x mod n_s =? 0)).
+  Proof. apply w1. Qed.
+
+  Lemma fe_is_zero_word : jet_sem FeIsZero (encode 8 x) = Some (bit (x mod p_s =? 0)).
+  Proof. apply w1. Qed.
 End Words.
+
+Lemma is_zero_64_word x : 0 <= x < 2 ^ 64 -> jet_sem IsZero64 (encode 6 x) = Some (bit (x =? 0)).
+Proof.
+  intros Hx. cbn [jet_sem]. unfold word_op1. rewrite decode_encode_small by (cbn; lia). reflexivity.
+Qed.
+
+Lemma and_8_words x y :
+  0 <= x < 2 ^ 8 -> 0 <= y < 2 ^ 8 ->
+  jet_sem And8 (VPair (encode 3 x) (encode 3 y)) = Some (encode 3 (Z.land x y)).
+Proof.
+  intros Hx Hy. cbn [jet_sem]. unfold word_op2. rewrite !decode_encode_small by (cbn; lia). reflexivity.
+Qed.
+
+Lemma sha_256_iv_unit : jet_sem Sha256Iv VUnit = Some (encode 8 IV).
+Proof. reflexivity. Qed.
 
 (** ** The jets on bits *)
 

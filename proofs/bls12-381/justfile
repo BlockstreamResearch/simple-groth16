@@ -58,6 +58,8 @@ gen-impl: main
     test "$(shasum -a 256 {{ out }}/main.simpl | cut -d' ' -f1)" = {{ main_sha256 }} || { echo 'main is not the pinned program (roadmap.md, Target)' >&2; exit 1; }
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Main.v
     {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
+    {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v
 
 # Rewrite ../common/theories/Tests/JetTests.v (committed): the jets A1 added, against Python.
 jet-tests:

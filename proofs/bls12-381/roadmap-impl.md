@@ -10,13 +10,16 @@ prefix: `bls-impl:`.
 ## Resume here
 
 - **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
-- **Stopped at:** A1 (but its last box, which needs A7), A3 (S1 published) and A4's first two boxes done
-  (2026-12-10). **Next: A4's pilot**, `Examples/FpMulCorrect.v`: write a BLS `fp_mul` program with `fp.py`
-  (`Fp(Sym)`: two witness elements, the 2^384 checks, `fp.mul`, a check against the expected product; BN254's
-  `examples/fp_mul.py` is the pattern), translate it into `Generated/FpMul.v` in `gen-impl`, and prove it accepts
-  exactly the right words via `reduce2_spec`/`fold2_spec`. That needs the jets of one product (`Fp._dot`'s lanes)
-  related to `reduce2`: the start of A5's `Arith/Blocks.v`. Then A7 (closes A1's last box). Check: `cd proofs &&
-  just bls::prove` (61 s from clean; `bls12-381: built 8 files`).
+- **Stopped at:** A4's pilot, in progress (2026-12-10). `theories/Examples/FpMulCorrect.v` has `n86_parts` (the
+  product's 9 stages), `tree_eval` (the five word products) and `core_eval` (on any ten lane words, the
+  reduction's stages compute `reduce2_lanes`, by conversion). **Next**, in that file: (1) `lanes_eval`: the
+  lanes stage on `tree_eval`'s value gives the residues of c0 = a0·bL + OFF0, h = a0·bH, c1 = a0·b1 + a1·b0,
+  c2 = a1·b1 (with K3 = OFF0 mod ρ, K5 = OFF0 mod n_s by computation, OFF0 = −ρ²E mod q), and the z lanes are 0;
+  (2) the zero flag (`zf_t`: (Z0, Z1) ∈ {(0,0), (Q0,Q1)}) and `verify`; (3) the bounds: red_tmax, red_t2max <
+  n_s, red_zmax < 2q for a0, b0 < 2^256, a1, b1 < 2^128 (monotone, then `vm_compute`); (4) `fp_mul_correct` both
+  ways, with a shape lemma for ⇒ (destruct the jet results `eqn:` and discriminate the `None` case); n71, n75
+  give a1, b1 < 2^128 through `is_zero_64` on encode 6 (`decode_encode`). Then A7. Check: `cd proofs && just
+  bls::prove` (`bls12-381: built 10 files`).
 - **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
@@ -319,6 +322,24 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   (A_t, B_t) by t = Z0 / 2^252 (the program selects by the top 4 bits: A5). Rejected: one lemma per variant
   (BN254's `reduce` had one shape only). Note: n_s < ρ, so a word below ρ is not always below n_s.
 
+- D-A-06 (2026-12-10) **`reduce2` is `reduce2_lanes` on the residues, and a generated reduction is proven equal to
+  `reduce2_lanes` on any lane words.** First tried: evaluate the pilot's whole product (`n86`) symbolically on four
+  witness words in one go (`cbn [eval]` and rewriting each jet). It stopped where b0 is read both whole and in
+  halves (a `match encode 8 b0` that `cbn` cannot reduce, and no Ltac pattern for it), and once that was fixed
+  the integer expressions grew by copying through each stage (61 s for the first Montgomery step, Z1 printed over
+  thousands of lines), too large to compare with `reduce2`. Chose: split n86 into its stages (`parts`, by
+  `match` on the generated term, so nothing is copied by hand), give the tree of products its own lemma (split b0,
+  then join the halves with `join7`), and prove the reduction's stages over ten variables, `core_eval` (about
+  4 s, `reflexivity` after the jets are rewritten). This is the trap "state lemmas for any input". `reduce2_lanes`
+  takes the ten lane words; `reduce2` applies it to `x mod ρ`, `x mod n_s`, and `Montgomery.v`'s proofs are
+  unchanged. A5's block lemmas will use the same split.
+- D-A-07 (2026-12-10) **The pilot program is written by `tools/fp_mul.py`, a new track A tool, with `fp.py`'s own
+  blocks.** Options: cut a product out of `main` (its products are inside the step bodies, with folds, sums and
+  shared environments: hard to isolate), or generate one as BN254's `examples/fp_mul.py`. Chose to generate:
+  `w_in` is two elements; `topz` (the 2^384 checks, as `PairingCheck.topz`) for both; then `fp.zero_check(fp.dot([(a,
+  b)], minus=[E], fold=False))`, so the program uses the cut of b0 into halves (h), a subtracted constant (the z
+  lanes and the offset OFF0), both Montgomery steps and the zero check. The fold is left to A5 (its own test).
+  `gen-impl` writes `build/proofs/bls12-381/fp_mul.simpl` and `Generated/FpMul.v` (88 definitions, 77 jets).
 ## Log
 
 - 2026-12-10: roadmap written by the coordinator. Not started.
@@ -332,3 +353,6 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   from clean 61 s (8 files). Traps: `rewrite A by lia || rewrite B` parses `lia || rewrite B` as A's side tactic
   (parenthesize); nested `fadd`s need flattening innermost first (`flat_adds`); `&&` in an Ltac pattern needs
   `andb`.
+- 2026-12-10: A4 pilot started. `tools/fp_mul.py` → `Generated/FpMul.v` (88 definitions). `FpMulCorrect.v` so far:
+  `n86_parts`, `tree_eval`, `core_eval` (compiles in about 4 s). One-shot symbolic evaluation abandoned (D-A-06).
+  `just bls::prove`: 10 files.

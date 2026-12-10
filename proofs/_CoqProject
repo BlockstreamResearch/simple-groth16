@@ -96,6 +96,8 @@ bls12-381/theories/Generated/RelTest.v
 bls12-381/theories/Tests/RelationsTest.v
 bls12-381/theories/Arith/Constants.v
 bls12-381/theories/Arith/Montgomery.v
+bls12-381/theories/Generated/FpMul.v
+bls12-381/theories/Examples/FpMulCorrect.v
 # ---- end of track A
 #
 #

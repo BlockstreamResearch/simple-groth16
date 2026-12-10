@@ -62,22 +62,26 @@ Ltac flat_adds :=
 
 (** ** The reduction, as the jets compute it ([Fp._reduce]: stages a to e; [Fp._finish] with fold=False) *)
 
-Definition reduce2 (c0 h c1 c2 z : Z) : Z * Z :=
-  let hp := h mod p_s in let hn := h mod n_s in
-  let m := fmul (fadd (c0 mod p_s) (fmul hp K128)) C1 in
-  let v0n := sadd (c0 mod n_s) (smul hp K128) in
+(** On the lanes: the residues mod ρ (p) and mod n_s (n) of c0, h, c1, c2 and z, as the program has them. *)
+Definition reduce2_lanes (c0p c0n hp hn c1p c1n c2p c2n zp zn : Z) : Z * Z :=
+  let m := fmul (fadd c0p (fmul hp K128)) C1 in
+  let v0n := sadd c0n (smul hp K128) in
   let hh := smul (sadd hn (sneg hp)) C3 in
   let t := smul (sadd v0n (smul m Q0)) C3 in
-  let w1p := fadd (fadd (c1 mod p_s) (fmul m Q1)) (fmul hh K128) in
-  let w1n := sadd (sadd (c1 mod n_s) (smul m Q1)) (smul hh K128) in
+  let w1p := fadd (fadd c1p (fmul m Q1)) (fmul hh K128) in
+  let w1n := sadd (sadd c1n (smul m Q1)) (smul hh K128) in
   let m2 := fmul (fadd w1p t) C1 in
   let v1n := sadd w1n t in
   let t2 := smul (sadd v1n (smul m2 Q0)) C3 in
-  let w2p := fadd (fadd (c2 mod p_s) (fmul m2 Q1)) (z mod p_s) in
-  let w2n := sadd (sadd (c2 mod n_s) (smul m2 Q1)) (z mod n_s) in
-  let zp := fadd w2p t2 in
-  let zn := sadd w2n t2 in
-  (zp, smul (sadd zn (sneg zp)) C3).
+  let w2p := fadd (fadd c2p (fmul m2 Q1)) zp in
+  let w2n := sadd (sadd c2n (smul m2 Q1)) zn in
+  let zp' := fadd w2p t2 in
+  let zn' := sadd w2n t2 in
+  (zp', smul (sadd zn' (sneg zp')) C3).
+
+Definition reduce2 (c0 h c1 c2 z : Z) : Z * Z :=
+  reduce2_lanes (c0 mod p_s) (c0 mod n_s) (h mod p_s) (h mod n_s) (c1 mod p_s) (c1 mod n_s)
+                (c2 mod p_s) (c2 mod n_s) (z mod p_s) (z mod n_s).
 
 (** The generator's bounds ([Fp._plan]: t_max, t2_max, z_max): the quotients T, T2 are at most [red_tmax],
     [red_t2max], and Z at most [red_zmax]. *)
@@ -243,7 +247,7 @@ Section Reduce.
     pose proof ps_pos. pose proof ns_pos.
     destruct step1 as (_ & _ & Ht & _). fold m in Ht. fold T in Ht.
     destruct step2 as (_ & _ & Ht2 & _). fold m2 in Ht2. fold T2 in Ht2.
-    unfold reduce2. fold hL. rewrite m_eq, v0n_eq. fold m. rewrite Ht. fold T.
+    unfold reduce2, reduce2_lanes. fold hL. rewrite m_eq, v0n_eq. fold m. rewrite Ht. fold T.
     unfold sneg at 1. fold (sneg hL). rewrite hh_eq.
     assert (Ew1p : fadd (fadd (fadd (c1 mod p_s) (fmul m Q1)) (fmul hH K128)) T = U1 mod p_s).
     { flat_adds. reflexivity. }

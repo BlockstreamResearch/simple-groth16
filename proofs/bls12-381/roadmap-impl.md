@@ -10,11 +10,13 @@ prefix: `bls-impl:`.
 ## Resume here
 
 - **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
-- **Stopped at:** A1 (but its last box, which needs A7) and A3 done, S1 published (2026-12-10). **Next: A4**,
-  two-word Montgomery: copy `../groth16-bn254/theories/Arith/Constants.v` to `theories/Arith/Constants.v` and
-  adapt it to `groth/bls12_381/fp.py`'s `Field` (q, ρ, C1, R = ρ², `FOLD`); read BN254's roadmap M2 first. Then
-  A7 (the loop's shape), which also closes A1's last box. Check: `cd proofs && just bls::prove` (about 1 min
-  after a change; `bls12-381: built 6 files`).
+- **Stopped at:** A1 (but its last box, which needs A7), A3 (S1 published) and A4's first two boxes done
+  (2026-12-10). **Next: A4's pilot**, `Examples/FpMulCorrect.v`: write a BLS `fp_mul` program with `fp.py`
+  (`Fp(Sym)`: two witness elements, the 2^384 checks, `fp.mul`, a check against the expected product; BN254's
+  `examples/fp_mul.py` is the pattern), translate it into `Generated/FpMul.v` in `gen-impl`, and prove it accepts
+  exactly the right words via `reduce2_spec`/`fold2_spec`. That needs the jets of one product (`Fp._dot`'s lanes)
+  related to `reduce2`: the start of A5's `Arith/Blocks.v`. Then A7 (closes A1's last box). Check: `cd proofs &&
+  just bls::prove` (61 s from clean; `bls12-381: built 8 files`).
 - **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
@@ -82,8 +84,8 @@ The BN254 sources are in `../groth16-bn254/theories/` and `../groth16-bn254/tool
 | `Run/RunVerifier.v` | `Run/RunVerifier.v` | the BLS fixture; `main` only (BLS has no export) | todo |
 | `Pairing/Relations.v` | `Pairing/Relations.v` (from `ring_ops` on; the F_p2 helpers and constants are in `Base/Params.v`) | `pairing.relations` for BLS: D alone (no N), the ring ops `even`, `full`, `conj_full`, `conj_sub`, M-type lines times w³, additions D·(a_c + w)·l_B·l_C, window factors a − w, `last_relation`, `combine` with r2, `COMMIT` | proven |
 | `Tests/RelationsTest.v`, `tools/rel2rocq.py` | same names | the BLS fixture's witness | proven |
-| `Arith/Constants.v` | `Arith/Constants.v` | q (381 bits); ρ = p_s, n_s, R = ρ², C1 = −q⁻¹ mod ρ; `CRT_RANGE` = ρ·n_s; `FOLD` (A_t, B_t), t < 16 | todo |
-| `Arith/Montgomery.v` | `Arith/Montgomery.v` | two Montgomery steps; both divisions exact; Z ≡ X·Y·R⁻¹ (mod q), with Z's bound; the fold keeps the residue | todo |
+| `Arith/Constants.v` | `Arith/Constants.v` | q (381 bits); ρ = p_s, n_s, R = ρ², C1 = −q⁻¹ mod ρ; `CRT_RANGE` = ρ·n_s; `FOLD` (A_t, B_t), t < 16 | proven |
+| `Arith/Montgomery.v` | `Arith/Montgomery.v` | two Montgomery steps; both divisions exact; Z ≡ X·Y·R⁻¹ (mod q), with Z's bound; the fold keeps the residue | proven |
 | `Arith/Blocks.v` | `Arith/Blocks.v` | rewritten after `fp.py`: two-word values, a term's 5 or 4 products, the columns, reduction, fold, `plus`/`minus`, `lin`, neg/sub with a multiple of q, the zero and equality checks, the 2^384 check | todo |
 | `Examples/FpMulCorrect.v` | `Examples/FpMulCorrect.v` | the pilot: one two-word product cut from `main` | todo |
 | `Tests/BlocksMain.v` | `Tests/BlocksExport.v`, and the justfile's `samples` list (nodes cut with `simpl2rocq.py --only`) | the blocks are `main`'s text, by conversion | todo |
@@ -179,11 +181,19 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ### A4: Two-word Montgomery and a pilot (L1)
 
-- [ ] `Arith/Constants.v` (copy): q (it must equal `Base.Params.p`, by reflexivity), C1, the CRT constants, `FOLD`
+- [x] `Arith/Constants.v` (copy): q (it must equal `Base.Params.p`, by reflexivity), C1, the CRT constants, `FOLD`
   (the 16 pairs (A_t, B_t), with A_t + B_t·ρ ≡ t·2^252 (mod q) by computation), and the word facts.
-- [ ] `Arith/Montgomery.v` (copy): the two-step reduction. Both divisions are exact; the result is
+  Done: `q_eq`, `q_split` (q = Q0 + Q1 ρ), `C1_spec`, `C3_spec`, `R_inv_spec`, `fold_table_ok` (the 16 pairs: A_t <
+  2^250, B_t <= FOLD1 < 2^132, A_t + B_t ρ ≡ t 2^252 mod q), `FOLD0_bounds` (< 2^253), `fold_room`, `ns_lt_ps`.
+- [x] `Arith/Montgomery.v` (copy): the two-step reduction. Both divisions are exact; the result is
   Z ≡ X·Y·R⁻¹ (mod q); the bound on Z is the one fp.py's docstring gives. The fold keeps the residue, and after
   it the first word is below 2^253 and the second below 2^137.
+  Done: `reduce2` (the jets' computation on the columns' residues, in `Fp._reduce`'s order), `reduce2_spec`
+  (Z ρ² = c0 + 2^128 h + ρ c1 + ρ² c2 + ρ² z + (m + m2 ρ) q; both divisions exact through `step_exact`, `div_rho_exact`),
+  `reduce2_words` (Z0 < ρ, Z = Z0 + Z1 ρ <= `red_zmax`), `reduce2_mod_q` (Z ≡ (…) R⁻¹ + z), `fold2_spec` (Z0' =
+  Z0 mod 2^252 + A_t <= FOLD0, Z1' = Z1 + B_t <= Z1 + FOLD1, same residue). The hypotheses are `Fp._plan`'s
+  bounds (`red_tmax`, `red_t2max` < n_s, `red_zmax` < ρ n_s). Z1' below 2^137 follows from the operands' bounds:
+  A5's blocks state it (D-A-05). All closed, 0.5 s.
 - [ ] Pilot `Examples/FpMulCorrect.v`: cut the smallest product out of `main` (or generate one with fp.py), then
   prove that it accepts exactly the right words, as BN254's `fp_mul_correct` does.
 
@@ -300,6 +310,14 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   first term, as the generator (BN254's from `k 0`). `COMMIT` is written out, and `commit_schedule` proves it is
   `schedule 171` over `deg_ring` (a port of `DegRing` and `_shape`). It imports `Base.Params` only (`Base.Zp` is
   not needed: the constants 2 and 3 replace BN254's `half3`).
+- D-A-05 (2026-12-10) **`reduce2` is the jets' computation on integers, one function for every variant.** It
+  takes the exact columns c0, h, c1, c2 and the added value z and reads only their residues (`x mod ρ`, `x mod
+  n_s`), with `fadd`/`fmul`/`sadd`/`smul`/`sneg` for the jets, in the order of `Fp._reduce`'s stages a–e and
+  `_finish`. A reduction without h (`has_h` false) or without z (`has_z` false) is `reduce2` with h = 0 or z = 0:
+  A5 shows the shorter text computes the same words. The hypotheses are the generator's own bounds (`Fp._plan`:
+  t_max, t2_max < n_s, z_max < ρ n_s), so A5 discharges them with the bounds `fp.py` computes. `fold2` selects
+  (A_t, B_t) by t = Z0 / 2^252 (the program selects by the top 4 bits: A5). Rejected: one lemma per variant
+  (BN254's `reduce` had one shape only). Note: n_s < ρ, so a word below ρ is not always below n_s.
 
 ## Log
 
@@ -310,3 +328,7 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   `Relations.v` 0.9 s, `RelTest.v` 8 s, `RelationsTest.v` 30 s, `JetTests.v` 0.4 s. Trap: a jet constructor with a
   `Z` argument breaks `Lift.v`'s `jet_eq_dec` (D-A-01). A4's Extra High effort: the user switched to it on
   2026-12-10.
+- 2026-12-10: A4 boxes 1–2 done: `Arith/Constants.v` 0.2 s, `Arith/Montgomery.v` 0.5 s, all closed. `just bls::prove`
+  from clean 61 s (8 files). Traps: `rewrite A by lia || rewrite B` parses `lia || rewrite B` as A's side tactic
+  (parenthesize); nested `fadd`s need flattening innermost first (`flat_adds`); `&&` in an Ltac pattern needs
+  `andb`.

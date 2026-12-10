@@ -10,10 +10,12 @@ prefix: `bls-impl:`.
 ## Resume here
 
 - **Branch:** `feat/rocq-bls-impl`, worktree `../simple-groth16-bls-impl` (from G0, `6d8fe1d`).
-- **Stopped at:** started 2026-12-10, after G0. Working on A1: the missing jets in
-  `../common/theories/Simplicity/Jets.v`. Next: A1's first box. To check the base: `cd proofs && just bls::prove`
-  (17 s, `bls12-381: built 3 files`).
-- **Published for track B:** nothing yet. S1 is `Pairing/Relations.v`, done in A3.
+- **Stopped at:** A1 (but its last box, which needs A7) and A3 done, S1 published (2026-12-10). **Next: A4**,
+  two-word Montgomery: copy `../groth16-bn254/theories/Arith/Constants.v` to `theories/Arith/Constants.v` and
+  adapt it to `groth/bls12_381/fp.py`'s `Field` (q, ρ, C1, R = ρ², `FOLD`); read BN254's roadmap M2 first. Then
+  A7 (the loop's shape), which also closes A1's last box. Check: `cd proofs && just bls::prove` (about 1 min
+  after a change; `bls12-381: built 6 files`).
+- **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
 ## Independence: no math from track B
@@ -170,9 +172,10 @@ This milestone edits `../common/`, which A owns for this purpose only.
   combination S are the generator's.
   Done: `relations_fixture`, `relations_fixture_length`, `combine_fixture`, `steps_fixture`
   (`Generated/RelTest.v`: 8 s; `Tests/RelationsTest.v`: 30 s; `rel2rocq.py`: 5 s).
-- [ ] **Publish S1:** commit, then write `Published for track B: Pairing/Relations.v at <hash>` under **Resume
+- [x] **Publish S1:** commit, then write `Published for track B: Pairing/Relations.v at <hash>` under **Resume
   here**. After that, changes to `Relations.v` only add to it. A change to an existing definition is a decision
   entry plus a request to track B.
+  Done: published at `c47f2f3` (2026-12-10).
 
 ### A4: Two-word Montgomery and a pilot (L1)
 

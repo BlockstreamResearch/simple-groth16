@@ -11,21 +11,14 @@ prefix: `bls-impl:`.
 
 - **Branch:** `feat/rocq-proofs-bls`, folder `simple-groth16/` (one branch since 2026-12-10, D-G-14; the work up
   to `5954872` was on `feat/rocq-bls-impl`, merged at `e1c909a`).
-- **Stopped at:** A5 in progress (2026-12-11): the sum of products is done. `Arith/Blocks.v`: the fixed parts of
-  `Fp._reduce`/`_finish` from `Generated/Cores.v` (`tools/cores.py`), proven over any lanes (`core_eval` for the
-  four h/z variants, `fin_eval`, `fold_eval` + `fold_select`). `Arith/Dot.v`: `dot_t` (`Fp._dot`'s text from its
-  parameters `dotp`: terms with sign, cut and mask, column offsets, z lanes, fold; equal to the pilot's text by
-  `reflexivity`) and `dot_spec` (for any operands: two words, the generator's bounds, value Σ s X Y R⁻¹ + plus −
-  minus in F_q). **Next** (D-A-11): (1) `lin_t`/`lin_spec` in `Dot.v`: `Fp._lin`'s word path is `Pair (lo) (hi)`, each
-  `zlane_from` (a sum with the negated sum and a constant k0 / k1; `main` has no `_lin` reduction); exact words
-  when Σ b0 + k0 < ρ, Σ b1 + k1 < n_s, and k0 + k1 ρ ≡ 0 (mod q); (2) A6: `Cert/IR.v` with `pexpr`, `aval` (`AElem
-  b0 b1 f`, pairs, unit, `AAny`), `blk` (structural nodes as BN254's, `BDot dotp`, `BLin`, checks), `acheck`
-  computing `Fp._plan`'s bounds and conditions from the operands' bounds, and `acheck_sound` by `dot_spec`;
-  (3) the IR of each function is written by a new tool, `tools/ir2rocq.py`: it records `Fp._dot`/`_lin`'s
-  parameters while generating `main` and matches their texts in the function bodies (instead of BN254's Rocq
-  `decompile`); `compile ir = F` is checked by conversion, so the tool is not trusted. (4) Gate (A6): `STEP_D_`
-  checked by `vm_compute`. Check: `cd proofs && just bls::prove` (`bls12-381: built 20 files`; `Dot.v` 25 s,
-  its `dot_spec` Qed 23 s).
+- **Stopped at:** A6 done, A5 but its checks box (2026-12-11). The checker is sound (`acheck_sound`), the IR of
+  `STEP_D_` compiles to its text and checks. **Next: A8** for `STEP_D_`: (1) `Functions/StepD.v`: the abstract input
+  of `STEP_D_` (core (D, se, x, y) with `B_STATE`'s bounds, the run values with KB / R2B, λ and d with U bounds),
+  `acheck ir_STEP_D_ stepd_in = Some R` by `vm_compute`, so by `acheck_sound` a run's result matches R; (2) R's
+  `pexpr`s at a valuation are `Relations.step`'s values over `num_ring z` (`ring` modulo q, the pattern of BN254's
+  `Functions/StepD.v`); (3) the 2^384 checks (`n1401`, `n1405`): A5's check box. Then `ir2rocq.py` for `STEP_D`,
+  `STEP_A`, `STEP_DG`, `STEP_DGE`, `AZ`, `QCHUNK` (justfile `ir_functions`). Check: `cd proofs && just bls::prove`
+  (`bls12-381: built 23 files`).
 - **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
@@ -215,25 +208,36 @@ This milestone edits `../common/`, which A owns for this purpose only.
 
 ### A5: The two-word block library (L1)
 
-- [ ] `Arith/Blocks.v`: values, then products (the column sums in CRT form, the split of Y0, the 4-product term for
+- [x] `Arith/Blocks.v`: values, then products (the column sums in CRT form, the split of Y0, the 4-product term for
   small first words, `reduce`, `fold`). Each lemma gives both words, their bounds, and the element mod q.
-- [ ] Linear blocks: `lin`, `plus`/`minus` after a reduction, `neg`/`sub` with a multiple of q whose words exceed
+  Done: `Arith/Blocks.v` (the fixed parts: `core_eval`, `fin_eval`, `fold_eval`) and `Arith/Dot.v` (`dot_t`,
+  `tree_eval`, `lane_eval`, `zl_eval`, `dot_spec`) (D-A-11).
+- [x] Linear blocks: `lin`, `plus`/`minus` after a reduction, `neg`/`sub` with a multiple of q whose words exceed
   the operands', and the blocks that use `scalar_negate` (the negated columns).
+  Done: `lin_t`, `lin_spec`, `lin_value` (`Fp._lin`'s word path, the only one `main` uses); subtracted products and
+  values are part of `dot_spec`.
 - [ ] Checks: the zero check (on a reduction with `fold=False`), equality, the 2^384 check (`is_zero_64` on the top
   half of the second word), `lt_const` for a_i < r, `fe_is_zero` and `scalar_is_zero` where `main` uses them.
-- [ ] `Tests/BlocksMain.v`, with a `samples` list in A's justfile section (as BN254's): definitions cut from `main`
+- [x] `Tests/BlocksMain.v`, with a `samples` list in A's justfile section (as BN254's): definitions cut from `main`
   *are* the blocks, by conversion.
   Cover every block kind that `main` uses; list any kind that is left out.
+  Done differently: whole functions, `compile ir_<F> = <F>` by conversion, the IR written by `tools/ir2rocq.py`
+  (`ir_STEP_D__text`). Every `dot`/`lin` of a function is then `dot_t`/`lin_t` of its parameters.
 
 ### A6: The checker for two-word blocks (L1, gate)
 
-- [ ] `Cert/IR.v` (copy): `aval` with `AWord2 (b0 b1 : Z) (f : pexpr)`; one `blk` case, one `acheck` case and one
+- [x] `Cert/IR.v` (copy): `aval` with `AWord2 (b0 b1 : Z) (f : pexpr)`; one `blk` case, one `acheck` case and one
   soundness case per A5 block; `acheck_sound`.
-- [ ] `Cert/Decompile.v` (copy): `decompile` for the new templates (do not let it grow; use `decompile_ck`), and
+  Done: `AElem b0 b1 f`, `BDot`, `BLin`, `BKonst`, `BAny`; `dcheck` recomputes `Fp._plan`'s conditions;
+  `dcheck_sound`, `lcheck_sound`, `acheck_sound` (partial correctness: a block may fail), closed.
+- [x] `Cert/Decompile.v` (copy): `decompile` for the new templates (do not let it grow; use `decompile_ck`), and
   `Cert/Guards.v` (the 2^384 guard, `guards_sound`).
-- [ ] **Gate:** a doubling body that does not commit must check by `vm_compute` in a few seconds. Record the time.
+  Replaced by `tools/ir2rocq.py` (D-A-11). The 2^384 checks are `BAny` in the IR; their meaning (the second words
+  below 2^128) is taken where a body's input is checked (A8), with A5's check blocks.
+- [x] **Gate:** a doubling body that does not commit must check by `vm_compute` in a few seconds. Record the time.
   If it is far slower, decide what to do (split the body, cache sub-results, or something else) and log the
   decision before A8.
+  Passed: `acheck ir_STEP_D_` succeeds by `vm_compute` at once (D-A-12).
 
 ### A7: The loop's shape and its shared bodies (L0)
 
@@ -387,6 +391,11 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   !lemma` loops when the result matches again; `exact H` where H differs from the goal only by convertible
   witnesses unfolded `encode 8` (24 s; use `eexists` from H).
 
+- D-A-12 (2026-12-11) **The A6 gate passes: `acheck` on `STEP_D_`'s IR succeeds by `vm_compute` at once.** The
+  BN254 gate's question (is a checker fast enough on a doubling body?) is answered without splitting or caching:
+  the IR is 6 KB, `compile ir_STEP_D_ = STEP_D_` checks in 0.2 s and `acheck` returns at once, with the new
+  state's bounds equal to `Fp._plan`'s. So the A8 plan stays BN254's: one checker run per step function.
+
 ## Log
 
 - 2026-12-10: roadmap written by the coordinator. Not started.
@@ -414,3 +423,6 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
 
 - 2026-12-11: A5 in progress: `Generated/Cores.v` (185 definitions), `Arith/Blocks.v` 7 s, `Arith/Dot.v` 25 s (its
   `dot_spec` Qed 23 s: a kernel conversion to find later). `dot_t` equals the pilot's product by `reflexivity`.
+- 2026-12-11: A6 done (gate passed, D-A-12); A5 done but its checks box. `Cert/IR.v` 1 s (`acheck_sound`,
+  `dcheck_sound`, `lcheck_sound`, closed). `tools/ir2rocq.py`: 131 dots and 36 lins recorded in `main`, 4 s.
+  Sessions so far for A5 + A6: about 1.

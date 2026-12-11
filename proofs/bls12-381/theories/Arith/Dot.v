@@ -842,3 +842,144 @@ Section DotSpec.
       + exact Hm.
   Qed.
 End DotSpec.
+
+(** ** A sum without products ([Fp._lin], its word-by-word path) *)
+
+(** [t] computes a word congruent to Y that is either below the modulus (a jet's output) or Y itself (one raw part). *)
+Definition ewe (w : env) (v : value) (M : Z) (t : term) (Y : Z) : Prop :=
+  exists X, 0 <= X < 2 ^ 256 /\ eval w t v = Some (encode 8 X) /\ X mod M = Y mod M /\ (X < M \/ X = Y).
+
+Section Ewe.
+  Variable w : env.
+  Variable v : value.
+  Variable m : bool.
+
+  Lemma ewe_ewr t Y : ewe w v (modm m) t Y -> ewr w v (modm m) t Y.
+  Proof. intros (X & H1 & H2 & H3 & _). exists X. auto. Qed.
+
+  Lemma ewm_ewe t Y : ewm w v (modm m) t Y -> ewe w v (modm m) t Y.
+  Proof.
+    intros [H1 H2]. pose proof (modm_pos m). exists (Y mod modm m). split; [exact H1|]. split; [exact H2|].
+    split; [apply Z.mod_mod; lia | left; apply Z.mod_pos_bound; lia].
+  Qed.
+
+  Lemma ewe_add a b A B : ewe w v (modm m) a A -> ewe w v (modm m) b B -> ewe w v (modm m) (add_t m a b) (A + B).
+  Proof. intros Ha Hb. apply ewm_ewe, ewr_add; apply ewe_ewr; assumption. Qed.
+
+  Lemma ewe_psum ts Ys :
+    Forall2 (ewe w v (modm m)) ts Ys -> ts <> [] -> ewe w v (modm m) (pairwise_sum (add_t m) Unit ts) (zsum Ys).
+  Proof.
+    intros H Hne. pose proof (Forall2_length H) as Hl.
+    assert (Hlen : (1 <= length ts)%nat) by (destruct ts; [congruence | cbn; lia]).
+    rewrite <- (psum_zsum (length ts) Ys) by lia. unfold pairwise_sum.
+    apply (psum_forall2 (ewe w v (modm m)) (add_t m) Z.add Unit 0 (length ts)); [| exact H | lia].
+    intros a b A B Ha Hb. apply ewe_add; assumption.
+  Qed.
+
+  Lemma ewe_ext t A B : A = B -> ewe w v (modm m) t A -> ewe w v (modm m) t B.
+  Proof. intros ->. auto. Qed.
+
+  Lemma ewe_neg a A : ewe w v (modm m) a A -> ewe w v (modm m) (neg_t m a) (- A).
+  Proof. intros Ha. apply ewm_ewe, ewr_neg, ewe_ewr, Ha. Qed.
+
+  Lemma ewe_kw k : ewe w v (modm m) (kw (k mod modm m)) k.
+  Proof. apply ewm_ewe, ewm_kw. Qed.
+
+  Lemma zlane_combine_e k P N YP YN :
+    Forall2 (ewe w v (modm m)) P YP -> Forall2 (ewe w v (modm m)) N YN ->
+    match zlane_from m k P N with
+    | Some e => ewe w v (modm m) e (zsum YP - zsum YN + k)
+    | None => zsum YP - zsum YN + k = 0
+    end.
+  Proof.
+    intros HP HN. pose proof (modm_pos m) as Hm. unfold zlane_from.
+    destruct P as [|p P']; destruct N as [|n N'];
+      [inversion HP; inversion HN; subst | inversion HP; subst | inversion HN; subst | ];
+      cbv beta iota zeta; cbn [zsum fold_right] in *;
+      destruct (k =? 0) eqn:Ek; try (apply Z.eqb_eq in Ek; subst k).
+    - reflexivity.
+    - apply (ewe_ext _ k); [ring | apply ewe_kw].
+    - apply (ewe_ext _ (- zsum YN)); [ring |]. apply ewe_neg, ewe_psum; [exact HN | discriminate].
+    - apply (ewe_ext _ (- zsum YN + k)); [ring |].
+      apply ewe_add; [apply ewe_neg, ewe_psum; [exact HN | discriminate] | apply ewe_kw].
+    - apply (ewe_ext _ (zsum YP)); [ring |]. apply ewe_psum; [exact HP | discriminate].
+    - apply (ewe_ext _ (zsum YP + k)); [ring |].
+      apply ewe_add; [apply ewe_psum; [exact HP | discriminate] | apply ewe_kw].
+    - apply (ewe_ext _ (zsum YP + - zsum YN)); [ring |].
+      apply ewe_add; [apply ewe_psum; [exact HP | discriminate] | apply ewe_neg, ewe_psum; [exact HN | discriminate]].
+    - apply (ewe_ext _ (zsum YP + - zsum YN + k)); [ring |].
+      apply ewe_add; [apply ewe_add; [apply ewe_psum; [exact HP | discriminate] | apply ewe_neg, ewe_psum; [exact HN | discriminate]] | apply ewe_kw].
+  Qed.
+End Ewe.
+
+(** [Fp._lin]'s text: the first words summed with the field's jets, the second words with the scalars', each with
+    the subtracted ones' sum negated and the offset (k0, k1), a multiple of q. *)
+Definition lane_or0 (eo : option term) : term := match eo with Some e => e | None => kw 0 end.
+
+Definition lin_t (plus minus : list zop) (k0 k1 : Z) : term :=
+  Pair (lane_or0 (zlane_from false k0 (zparts PLo zlo plus) (zparts PLo zlo minus)))
+       (lane_or0 (zlane_from true k1 (zparts PHi zhi plus) (zparts PHi zhi minus))).
+
+Section LinSpec.
+  Variable w : env.
+  Variable V : value.
+  Variable val : opnd -> Z * Z.
+  Variables (plus minus : list zop) (k0 k1 : Z).
+  Hypotheses (Hp : zops_ok V val plus) (Hm : zops_ok V val minus).
+
+  Definition lin_lo : Z := zsum_lo val plus - zsum_lo val minus + k0.
+  Definition lin_hi : Z := zsum_hi val plus - zsum_hi val minus + k1.
+
+  Hypotheses (HL : 0 <= lin_lo < p_s) (HH : 0 <= lin_hi < n_s).
+
+  Lemma zparts_ewe m pt sel l :
+    Forall (fun z => ow V (zo z) (val (zo z))) l ->
+    Forall2 (ewe w V (modm m)) (zparts pt sel l)
+            (map (fun z => part_val (fst (val (zo z))) (snd (val (zo z))) pt) (filter sel l)).
+  Proof.
+    intros H. unfold zparts. apply forall2_map_in. intros z Hin. apply filter_In in Hin. destruct Hin as [Hin _].
+    rewrite Forall_forall in H. specialize (H z Hin).
+    exists (part_val (fst (val (zo z))) (snd (val (zo z))) pt).
+    split; [destruct H as (H0 & H1 & _); apply part_word; assumption |].
+    split; [apply part_eval; exact H | split; [reflexivity | right; reflexivity]].
+  Qed.
+
+  Lemma lane_exact m eo Y :
+    0 <= Y < modm m ->
+    match eo with Some e => ewe w V (modm m) e Y | None => Y = 0 end ->
+    eval w (lane_or0 eo) V = Some (encode 8 Y).
+  Proof.
+    intros HY H. pose proof (modm_pos m). destruct eo as [e|]; cbn [lane_or0].
+    - destruct H as (X & HX & Ee & EX & [Hlt | ->]); [| exact Ee].
+      rewrite Ee. rewrite (Z.mod_small X), (Z.mod_small Y) in EX by lia. subst. reflexivity.
+    - subst. reflexivity.
+  Qed.
+
+  Theorem lin_spec : eval w (lin_t plus minus k0 k1) V = Some (elem lin_lo lin_hi).
+  Proof.
+    assert (Op : Forall (fun z => ow V (zo z) (val (zo z))) plus) by (eapply Forall_impl; [|exact Hp]; intros z Hz; apply Hz).
+    assert (Om : Forall (fun z => ow V (zo z) (val (zo z))) minus) by (eapply Forall_impl; [|exact Hm]; intros z Hz; apply Hz).
+    assert (Llo : forall l, zops_ok V val l -> zsum (map (fun z => part_val (fst (val (zo z))) (snd (val (zo z))) PLo) (filter zlo l)) = zsum_lo val l).
+    { intros l Hl. cbn [part_val]. apply zsum_filter. eapply Forall_impl; [|exact Hl]. intros z (_ & Hz & _). exact Hz. }
+    assert (Lhi : forall l, zops_ok V val l -> zsum (map (fun z => part_val (fst (val (zo z))) (snd (val (zo z))) PHi) (filter zhi l)) = zsum_hi val l).
+    { intros l Hl. cbn [part_val]. apply zsum_filter. eapply Forall_impl; [|exact Hl]. intros z (_ & _ & Hz). exact Hz. }
+    pose proof (zlane_combine_e w V false k0 _ _ _ _ (zparts_ewe false PLo zlo plus Op) (zparts_ewe false PLo zlo minus Om)) as Lo.
+    pose proof (zlane_combine_e w V true k1 _ _ _ _ (zparts_ewe true PHi zhi plus Op) (zparts_ewe true PHi zhi minus Om)) as Hi.
+    rewrite (Llo plus Hp), (Llo minus Hm) in Lo. rewrite (Lhi plus Hp), (Lhi minus Hm) in Hi.
+    fold lin_lo in Lo. fold lin_hi in Hi.
+    unfold lin_t, elem. apply eval_pair_eq.
+    - apply (lane_exact false); [exact HL | exact Lo].
+    - apply (lane_exact true); [exact HH | exact Hi].
+  Qed.
+
+  (** In F_q, with a multiple of q as the offset: the sum minus the subtracted values. *)
+  Lemma lin_value : (k0 + k1 * p_s) mod q = 0 ->
+    (lin_lo + lin_hi * p_s) mod q =
+    (zsum_lo val plus + p_s * zsum_hi val plus - (zsum_lo val minus + p_s * zsum_hi val minus)) mod q.
+  Proof.
+    intros Hk. pose proof q_pos. unfold lin_lo, lin_hi.
+    replace (zsum_lo val plus - zsum_lo val minus + k0 + (zsum_hi val plus - zsum_hi val minus + k1) * p_s)
+      with (zsum_lo val plus + p_s * zsum_hi val plus - (zsum_lo val minus + p_s * zsum_hi val minus) + (k0 + k1 * p_s)) by ring.
+    rewrite Z.add_mod, Hk, Z.add_0_r, Z.mod_mod by lia. reflexivity.
+  Qed.
+End LinSpec.

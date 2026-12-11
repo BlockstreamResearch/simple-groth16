@@ -98,6 +98,13 @@ bls12-381/theories/Arith/Constants.v
 bls12-381/theories/Arith/Montgomery.v
 bls12-381/theories/Generated/FpMul.v
 bls12-381/theories/Examples/FpMulCorrect.v
+bls12-381/theories/Generated/Functions.v
+bls12-381/theories/Generated/MainLoop.v
+bls12-381/theories/Main/Steps.v
+bls12-381/theories/Generated/MainSteps.v
+bls12-381/theories/Pairing/Bounds.v
+bls12-381/theories/Main/Bodies.v
+bls12-381/theories/Main/Loop.v
 # ---- end of track A
 #
 #

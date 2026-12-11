@@ -50,6 +50,12 @@ clean:
 # The sha256 of main.simpl that track A's proofs are about (roadmap.md, Target): a key or generator that changes it
 # stops gen-impl, and with it prove.
 main_sha256 := '3ed229c8cce63cc3bd21bcd70eb1c22186074d8ee31ab438ff3f0d04dfc2893d'
+# main's named functions (theories/Generated/Functions.v), and the sha256 of their translation without its header:
+# the text the proofs are about (as BN254's functions_sha256).
+functions := 'BITS4,DIGIT4,AZ,STEP_A,STEP_D_,STEP_D,STEP_DG,STEP_DGE,QCHUNK,BITS8,DIGIT8'
+functions_sha256 := '1e5f1a9002e18f09e1c256eff68e117407791f82859a13e3dc0dbf4e43deab2c'
+# The last step of main's Miller loop: theories/Generated/MainLoop.v is it and the definitions it uses.
+main_loop := 'n25176'
 
 # The translators keep an unchanged file, so only what changed is rebuilt.
 # Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
@@ -57,6 +63,10 @@ gen-impl: main
     mkdir -p {{ gen }}
     test "$(shasum -a 256 {{ out }}/main.simpl | cut -d' ' -f1)" = {{ main_sha256 }} || { echo 'main is not the pinned program (roadmap.md, Target)' >&2; exit 1; }
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Main.v
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Functions.v --only {{ functions }}
+    test "$(sed '1,/^$/d' {{ gen }}/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo "main's functions are not the proven text" >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainLoop.v --only {{ main_loop }} --outside BLS12381.Generated.Functions {{ functions }}
+    {{ python }} tools/loop2rocq.py {{ out }}/main.simpl {{ gen }}/MainSteps.v
     {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
     {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v

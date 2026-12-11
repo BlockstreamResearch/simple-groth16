@@ -108,6 +108,9 @@ bls12-381/theories/Main/Loop.v
 bls12-381/theories/Generated/Cores.v
 bls12-381/theories/Arith/Blocks.v
 bls12-381/theories/Arith/Dot.v
+bls12-381/theories/Cert/IR.v
+bls12-381/theories/Generated/IRFuncs.v
+bls12-381/theories/Tests/BlocksMain.v
 # ---- end of track A
 #
 #

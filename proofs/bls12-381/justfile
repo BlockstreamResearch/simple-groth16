@@ -58,6 +58,8 @@ functions_sha256 := '1e5f1a9002e18f09e1c256eff68e117407791f82859a13e3dc0dbf4e43d
 main_loop := 'n25176'
 # The fixed parts of fp.py's reduction (tools/cores.py), proven once in theories/Arith/Blocks.v.
 cores := 'A_HZ,D_HZ,E_HZ,A_HN,D_HN,E_HN,A_NZ,D_NZ,E_NZ,A_NN,D_NN,E_NN,F,FOLD1,FOLD2,FOLD3'
+# The functions whose block IR tools/ir2rocq.py writes (theories/Generated/IRFuncs.v).
+ir_functions := 'STEP_D_'
 
 # The translators keep an unchanged file, so only what changed is rebuilt.
 # Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
@@ -71,6 +73,7 @@ gen-impl: main
     {{ python }} tools/loop2rocq.py {{ out }}/main.simpl {{ gen }}/MainSteps.v
     {{ python }} tools/cores.py {{ out }}/cores.simpl
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/cores.simpl {{ gen }}/Cores.v --only {{ cores }} --outside BLS12381.Generated.Functions DIGIT4
+    {{ python }} tools/ir2rocq.py {{ fixture }}/verification_key.json {{ gen }}/IRFuncs.v {{ ir_functions }}
     {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
     {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v

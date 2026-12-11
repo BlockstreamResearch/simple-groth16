@@ -11,7 +11,7 @@
 
 From Stdlib Require Import ZArith Bool List Lia.
 From Common Require Import Simplicity.Value Simplicity.Jets Simplicity.Term Simplicity.Layout.
-From BLS12381 Require Import Arith.Constants Arith.Montgomery Arith.Blocks.
+From BLS12381 Require Import Arith.Constants Arith.Montgomery Generated.Cores Arith.Blocks.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -528,3 +528,317 @@ Section ZLanes.
         reflexivity.
   Qed.
 End ZLanes.
+
+(** ** A sum of products: its parameters and its text ([Fp._dot]) *)
+
+(** A term s x y of [Fp._plan]: the two operands, the sign, whether the first word of y is cut in halves, and
+    which of its products are there (a product whose bound is 0 is left out). *)
+Record dterm := { tx : opnd; ty : opnd; tneg : bool; tcut : bool; tmask : list bool }.
+
+(** A term's products: (column, part of x, part of y). *)
+Definition tparts (cut : bool) : list (nat * part * part) :=
+  if cut then [(0, PLo, PL); (1, PLo, PH); (2, PLo, PHi); (2, PHi, PLo); (3, PHi, PHi)]%nat
+  else [(0, PLo, PLo); (2, PLo, PHi); (2, PHi, PLo); (3, PHi, PHi)]%nat.
+
+Definition expand (t : dterm) : list prod :=
+  map (fun cab => {| pc := fst (fst cab); pneg := tneg t; px := tx t; ppx := snd (fst cab);
+                     py := ty t; ppy := snd cab |})
+      (map fst (filter snd (combine (tparts (tcut t)) (tmask t)))).
+
+(** A dot: its terms, the column offsets (a multiple of q in total, with the z offset), the values added and
+    subtracted after the products with the z offset nz, and whether it folds. *)
+Record dotp := { dterms : list dterm; doff : Z * Z * Z * Z; dz : option (list zop * list zop * Z); dfold : bool }.
+
+Definition prods_of (d : dotp) : list prod := flat_map expand (dterms d).
+Definition has_h (d : dotp) : bool := existsb (fun p => Nat.eqb (pc p) 1) (prods_of d).
+Definition off_c (d : dotp) (c : nat) : Z :=
+  let '(o0, o1, o2, o3) := doff d in match c with 0%nat => o0 | 1%nat => o1 | 2%nat => o2 | _ => o3 end.
+Definition has_z (d : dotp) : bool := match dz d with Some _ => true | None => false end.
+
+Definition lanes2 (d : dotp) (c : nat) : list term :=
+  [lane_t false c (off_c d c) (prods_of d); lane_t true c (off_c d c) (prods_of d)].
+
+Definition groups_t (d : dotp) : term :=
+  Pair (Pair (balanced Pair Unit (lanes2 d 0 ++ (if has_h d then lanes2 d 1 else [])))
+             (balanced Pair Unit (lanes2 d 2)))
+       (balanced Pair Unit (lanes2 d 3)).
+
+Definition cols_t (d : dotp) : term :=
+  let cols := Comp (tree_t (prods_of d)) (groups_t d) in
+  match dz d with Some (pl, mi, nz) => Pair cols (zl_t pl mi nz) | None => cols end.
+
+Definition red_t (d : dotp) : term :=
+  Comp (Comp (Comp (cols_t d) (A_t (has_h d) (has_z d))) (D_t (has_h d) (has_z d))) (E_t (has_h d) (has_z d)).
+
+Definition dot_t (d : dotp) : term :=
+  if dfold d then Comp (Comp (Comp (red_t d) FOLD1) FOLD2) FOLD3 else Comp (red_t d) F.
+
+(** ** What a dot computes *)
+
+(** A column's weight in [Fp._dot]'s value c0 + 2^128 h + ρ c1 + ρ^2 c2. *)
+Definition colw (c : nat) : Z :=
+  match c with 0%nat => 1 | 1%nat => K128 | 2%nat => p_s | _ => p_s * p_s end.
+
+Definition sgn (b : bool) : Z := if b then -1 else 1.
+
+Section Value.
+  Variable val : opnd -> Z * Z.
+
+  Definition xval (o : opnd) : Z := fst (val o) + snd (val o) * p_s.
+
+  (** The products of a term are its whole product, when the ones left out are 0. *)
+  Definition mask_ok (t : dterm) : Prop :=
+    length (tmask t) = length (tparts (tcut t)) /\
+    Forall (fun cm => snd cm = false ->
+              part_val (fst (val (tx t))) (snd (val (tx t))) (snd (fst (fst cm))) *
+              part_val (fst (val (ty t))) (snd (val (ty t))) (snd (fst cm)) = 0)
+           (combine (tparts (tcut t)) (tmask t)).
+
+  Definition wsum (ps : list prod) : Z :=
+    zsum (map (fun p => sgn (pneg p) * colw (pc p) * prod_val val p) ps).
+
+  Lemma zsum_mask {A} (g : A -> Z) (l : list (A * bool)) :
+    Forall (fun am => snd am = false -> g (fst am) = 0) l ->
+    zsum (map g (map fst (filter snd l))) = zsum (map g (map fst l)).
+  Proof.
+    induction 1 as [|[a m] l Ha Hl IH]; [reflexivity|]. cbn [filter fst snd] in *.
+    unfold zsum in *. destruct m; cbn [map fold_right fst]; rewrite IH; [reflexivity|].
+    rewrite (Ha eq_refl). ring.
+  Qed.
+
+  Lemma map_fst_combine {A B} (xs : list A) (ys : list B) : length xs = length ys -> map fst (combine xs ys) = xs.
+  Proof. revert ys; induction xs as [|x xs IH]; intros [|y ys] H; cbn in *; try (reflexivity || lia). f_equal. apply IH. lia. Qed.
+
+  Lemma term_value t :
+    0 <= fst (val (ty t)) < 2 ^ 256 -> mask_ok t ->
+    wsum (expand t) = sgn (tneg t) * (xval (tx t) * xval (ty t)).
+  Proof.
+    intros Hy [Hl Hm]. unfold wsum, expand. rewrite map_map.
+    set (g := fun cab : nat * part * part =>
+                sgn (tneg t) * colw (fst (fst cab)) *
+                (part_val (fst (val (tx t))) (snd (val (tx t))) (snd (fst cab)) *
+                 part_val (fst (val (ty t))) (snd (val (ty t))) (snd cab))).
+    transitivity (zsum (map g (map fst (filter snd (combine (tparts (tcut t)) (tmask t)))))).
+    { unfold g, prod_val, pv. rewrite !map_map. reflexivity. }
+    rewrite zsum_mask.
+    2: { eapply Forall_impl; [|exact Hm]. intros cm H E. unfold g. cbn beta. rewrite (H E). ring. }
+    rewrite map_fst_combine by (symmetry; exact Hl).
+    unfold xval, g, K128. set (X0 := fst (val (tx t))). set (X1 := snd (val (tx t))).
+    set (Y0 := fst (val (ty t))) in *. set (Y1 := snd (val (ty t))).
+    assert (HY : Y0 = Y0 mod 2 ^ 128 + 2 ^ 128 * (Y0 / 2 ^ 128)) by (pose proof (Z.div_mod Y0 (2 ^ 128) ltac:(lia)); lia).
+    destruct (tcut t); cbn [tparts map zsum fold_right fst snd part_val colw]; [| ring].
+    set (YL := Y0 mod 2 ^ 128) in *. set (YH := Y0 / 2 ^ 128) in *. rewrite HY. unfold K128. ring.
+  Qed.
+End Value.
+
+(** ** Helpers for the theorem *)
+
+Section Sums.
+  Variable val : opnd -> Z * Z.
+
+  Lemma zsum_app xs ys : zsum (xs ++ ys) = zsum xs + zsum ys.
+  Proof. unfold zsum. induction xs as [|x xs IH]; cbn; [ring | rewrite IH; ring]. Qed.
+
+  Lemma wsum_flat ts : wsum val (flat_map expand ts) = zsum (map (fun t => wsum val (expand t)) ts).
+  Proof. induction ts as [|t ts IH]; [reflexivity|]. cbn [flat_map map]. unfold wsum in *. rewrite map_app, zsum_app, IH. reflexivity. Qed.
+
+  Definition cols_ok (ps : list prod) : Prop := Forall (fun p => (pc p < 4)%nat) ps.
+
+  Lemma col_sum_cons c sg p ps :
+    col_sum val (p :: ps) c sg = (if sel_c c sg p then prod_val val p else 0) + col_sum val ps c sg.
+  Proof. unfold col_sum. cbn [filter]. destruct (sel_c c sg p); cbn [map zsum fold_right]; unfold zsum; cbn; ring. Qed.
+
+  Lemma wsum_cons p ps : wsum val (p :: ps) = sgn (pneg p) * colw (pc p) * prod_val val p + wsum val ps.
+  Proof. reflexivity. Qed.
+
+  Lemma wsum_cols ps : cols_ok ps ->
+    wsum val ps = colw 0 * (col_sum val ps 0 false - col_sum val ps 0 true) +
+                  colw 1 * (col_sum val ps 1 false - col_sum val ps 1 true) +
+                  colw 2 * (col_sum val ps 2 false - col_sum val ps 2 true) +
+                  colw 3 * (col_sum val ps 3 false - col_sum val ps 3 true).
+  Proof.
+    induction 1 as [|p ps Hp Hps IH]; [reflexivity|].
+    rewrite wsum_cons, !col_sum_cons, IH.
+    destruct p as [c neg x a y b]; cbn [pc pneg] in *. unfold sel_c; cbn [pc pneg].
+    assert (c = 0 \/ c = 1 \/ c = 2 \/ c = 3)%nat as Hc by lia.
+    destruct Hc as [-> | [-> | [-> | ->]]]; destruct neg; cbn [Nat.eqb Bool.eqb andb sgn colw]; ring.
+  Qed.
+
+  Lemma expand_cols t : cols_ok (expand t).
+  Proof.
+    unfold cols_ok, expand. apply Forall_forall. intros p Hin. rewrite in_map_iff in Hin.
+    destruct Hin as (cab & <- & Hin). cbn [pc]. rewrite in_map_iff in Hin. destruct Hin as (cm & <- & Hin).
+    apply filter_In in Hin. destruct Hin as [Hin _]. destruct cm as [cab0 mb]. apply in_combine_l in Hin. cbn [fst].
+    destruct (tcut t); cbn [tparts In] in Hin; repeat destruct Hin as [<- | Hin]; cbn; try lia; destruct Hin.
+  Qed.
+
+  Lemma prods_cols d : cols_ok (prods_of d).
+  Proof. unfold cols_ok, prods_of. apply Forall_forall. intros p Hin. apply in_flat_map in Hin.
+    destruct Hin as (t & _ & Hin). pose proof (expand_cols t) as H. unfold cols_ok in H. rewrite Forall_forall in H.
+    exact (H p Hin). Qed.
+
+  Lemma col_sum_noh d s : has_h d = false -> col_sum val (prods_of d) 1 s = 0.
+  Proof.
+    unfold has_h, col_sum. generalize (prods_of d). intros ps H. induction ps as [|p ps IH]; [reflexivity|].
+    cbn [existsb] in H. apply orb_false_iff in H as [H1 H2]. cbn [filter]. unfold sel_c. rewrite H1. cbn [andb].
+    apply IH; exact H2.
+  Qed.
+End Sums.
+
+Lemma fadd_cong_r x a b : a mod p_s = b mod p_s -> fadd x a = fadd x b.
+Proof. intros H. pose proof ps_pos. unfold fadd. rewrite (Z.add_mod x a), H, <- Z.add_mod by lia. reflexivity. Qed.
+
+Lemma sadd_cong_r x a b : a mod n_s = b mod n_s -> sadd x a = sadd x b.
+Proof. intros H. pose proof ns_pos. unfold sadd. rewrite (Z.add_mod x a), H, <- Z.add_mod by lia. reflexivity. Qed.
+
+(** The reduction reads the z lanes modulo their moduli. *)
+Lemma reduce2_lanes_zcong c0p c0n hp hn c1p c1n c2p c2n zp zn zp' zn' :
+  zp mod p_s = zp' mod p_s -> zn mod n_s = zn' mod n_s ->
+  reduce2_lanes c0p c0n hp hn c1p c1n c2p c2n zp zn = reduce2_lanes c0p c0n hp hn c1p c1n c2p c2n zp' zn'.
+Proof.
+  intros Hp Hn. unfold reduce2_lanes. cbv zeta.
+  rewrite (fadd_cong_r _ zp zp' Hp), (sadd_cong_r _ zn zn' Hn). reflexivity.
+Qed.
+
+(** ** The theorem *)
+
+Lemma toff_shift W T nz Z : (T + p_s * p_s * nz) mod q = 0 ->
+  ((W + T) * R_inv + Z) mod q = (W * R_inv + (Z - nz)) mod q.
+Proof.
+  intros H. pose proof q_pos. apply Z.mod_divide in H; [|lia]. destruct H as [k Hk].
+  replace ((W + T) * R_inv + Z) with (W * R_inv + Z - nz * (p_s * p_s * R_inv) + (k * R_inv) * q) by nia.
+  rewrite Z.mod_add by lia.
+  rewrite Zminus_mod, (Z.mul_mod nz), R_inv_spec, Z.mul_1_r, Z.mod_mod, <- Zminus_mod by lia.
+  f_equal. ring.
+Qed.
+
+Section DotSpec.
+  Variable w : env.
+  Variable V : value.
+  Variable val : opnd -> Z * Z.
+  Variable d : dotp.
+
+  Hypothesis Hops : ops_ok V val (prods_of d).
+  Hypothesis Hne : prods_of d <> [].
+  Hypothesis Hmask : Forall (mask_ok val) (dterms d).
+  Hypothesis Hty : Forall (fun t => 0 <= fst (val (ty t)) < 2 ^ 256) (dterms d).
+  Hypothesis Hzops : match dz d with Some (pl, mi, _) => zops_ok V val pl /\ zops_ok V val mi | None => True end.
+  Hypothesis Hoff1 : has_h d = false -> off_c d 1 = 0.
+
+  Definition Ccol (c : nat) : Z := col_sum val (prods_of d) c false - col_sum val (prods_of d) c true + off_c d c.
+  Definition zval : Z := match dz d with Some (pl, mi, nz) => zexact val pl mi nz | None => 0 end.
+  Definition znz : Z := match dz d with Some (_, _, nz) => nz | None => 0 end.
+
+  Definition cols_lanes (zp zn : Z) : value :=
+    lanes_val (has_h d) (has_z d) (Ccol 0 mod p_s) (Ccol 0 mod n_s) (Ccol 1 mod p_s) (Ccol 1 mod n_s)
+              (Ccol 2 mod p_s) (Ccol 2 mod n_s) (Ccol 3 mod p_s) (Ccol 3 mod n_s) zp zn.
+
+  Let lane m c : eval w (lane_t m c (off_c d c) (prods_of d)) (tree_val val (prods_of d)) = Some (encode 8 (Ccol c mod modm m)).
+  Proof. exact (proj2 (lane_eval w V val (prods_of d) Hops Hne m c (off_c d c))). Qed.
+
+  Lemma cols_eval : exists zp zn,
+    0 <= zp < 2 ^ 256 /\ 0 <= zn < 2 ^ 256 /\
+    (has_z d = true -> zp mod p_s = zval mod p_s /\ zn mod n_s = zval mod n_s) /\
+    eval w (cols_t d) V = Some (cols_lanes zp zn).
+  Proof.
+    assert (HG : eval w (groups_t d) (tree_val val (prods_of d)) =
+                 Some (lanes_val (has_h d) false (Ccol 0 mod p_s) (Ccol 0 mod n_s) (Ccol 1 mod p_s) (Ccol 1 mod n_s)
+                         (Ccol 2 mod p_s) (Ccol 2 mod n_s) (Ccol 3 mod p_s) (Ccol 3 mod n_s) 0 0)).
+    { unfold groups_t, lanes2, lanes_val.
+      destruct (has_h d); cbn [app balanced length bal_fuel firstn skipn Nat.div2];
+        repeat (apply eval_pair_eq); try (apply lane).
+      all: cbn [modm]; reflexivity. }
+    assert (HC : eval w (Comp (tree_t (prods_of d)) (groups_t d)) V =
+                 Some (lanes_val (has_h d) false (Ccol 0 mod p_s) (Ccol 0 mod n_s) (Ccol 1 mod p_s) (Ccol 1 mod n_s)
+                         (Ccol 2 mod p_s) (Ccol 2 mod n_s) (Ccol 3 mod p_s) (Ccol 3 mod n_s) 0 0))
+      by (rewrite (eval_comp_eq w _ _ V _ (tree_eval w V val (prods_of d) Hops)); exact HG).
+    unfold cols_t, cols_lanes, has_z, zval in *.
+    destruct (dz d) as [[[pl mi] nz]|].
+    - destruct Hzops as [Hp Hm]. destruct (zl_eval w V val pl mi nz Hp Hm) as (ZP & ZN & EZ & HP & HN & MP & MN).
+      exists ZP, ZN. split; [exact HP|]. split; [exact HN|]. split; [intros _; split; assumption|].
+      rewrite (eval_pair_eq w _ _ V _ _ HC EZ). reflexivity.
+    - exists 0, 0. split; [lia|]. split; [lia|]. split; [discriminate|]. exact HC.
+  Qed.
+
+  Hypotheses (HC0 : 0 <= Ccol 0) (HCh : 0 <= Ccol 1 < CRT_RANGE) (HC1 : 0 <= Ccol 2) (HC2 : 0 <= Ccol 3)
+             (Hz : 0 <= zval).
+  Hypotheses (HT : red_tmax (Ccol 0) (Ccol 1) < n_s) (HT2 : red_t2max (Ccol 0) (Ccol 1) (Ccol 2) < n_s)
+             (HZ : red_zmax (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval < CRT_RANGE).
+  Hypothesis Hoff : (off_c d 0 + K128 * off_c d 1 + p_s * off_c d 2 + p_s * p_s * off_c d 3 + p_s * p_s * znz) mod q = 0.
+  Hypothesis Hfold : dfold d = true -> snd (reduce2 (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval) + Constants.FOLD1 < n_s.
+
+  Definition dot_value : Z := zsum (map (fun t => sgn (tneg t) * (xval val (tx t) * xval val (ty t))) (dterms d)).
+  Definition RZ : Z := red_zmax (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval.
+
+  Lemma value_eq :
+    Ccol 0 + K128 * Ccol 1 + p_s * Ccol 2 + p_s * p_s * Ccol 3 =
+    dot_value + (off_c d 0 + K128 * off_c d 1 + p_s * off_c d 2 + p_s * p_s * off_c d 3).
+  Proof.
+    pose proof (wsum_cols val (prods_of d) (prods_cols d)) as W.
+    unfold prods_of in W at 1. rewrite wsum_flat in W.
+    assert (Et : map (fun t => wsum val (expand t)) (dterms d) =
+                 map (fun t => sgn (tneg t) * (xval val (tx t) * xval val (ty t))) (dterms d)).
+    { apply map_ext_in. intros t Hin. apply term_value.
+      - rewrite Forall_forall in Hty. apply Hty, Hin.
+      - rewrite Forall_forall in Hmask. apply Hmask, Hin. }
+    rewrite Et in W. fold dot_value in W. unfold Ccol, colw in *. lia.
+  Qed.
+
+  Theorem dot_spec :
+    exists Z0 Z1, eval w (dot_t d) V = Some (elem Z0 Z1) /\ 0 <= Z0 < 2 ^ 256 /\ 0 <= Z1 < 2 ^ 256 /\
+      (if dfold d then Z0 <= FOLD0 /\ Z1 <= RZ / p_s + Constants.FOLD1 else Z0 < p_s /\ Z0 + Z1 * p_s <= RZ) /\
+      (Z0 + Z1 * p_s) mod q = (dot_value * R_inv + (zval - znz)) mod q.
+  Proof.
+    pose proof ps_pos as Hps. pose proof ns_pos as Hns. pose proof q_pos as Hq. pose proof p_s_bounds as Hpsb.
+    destruct cols_eval as (zp & zn & Hzp & Hzn & Hzc & Hcols).
+    pose proof (core_eval w (has_h d) (has_z d) (cols_t d) V (Ccol 0 mod p_s) (Ccol 0 mod n_s) (Ccol 1 mod p_s)
+                  (Ccol 1 mod n_s) (Ccol 2 mod p_s) (Ccol 2 mod n_s) (Ccol 3 mod p_s) (Ccol 3 mod n_s) zp zn
+                  (mod_p_s_word _) (mod_n_s_word _) (mod_p_s_word _) (mod_n_s_word _) (mod_p_s_word _)
+                  (mod_n_s_word _) (mod_p_s_word _) (mod_n_s_word _) Hzp Hzn Hcols) as Hcore.
+    cbv zeta in Hcore.
+    set (L := red_lanes (has_h d) (has_z d) (Ccol 0 mod p_s) (Ccol 0 mod n_s) (Ccol 1 mod p_s) (Ccol 1 mod n_s)
+                (Ccol 2 mod p_s) (Ccol 2 mod n_s) (Ccol 3 mod p_s) (Ccol 3 mod n_s) zp zn) in Hcore.
+    set (R := reduce2 (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval).
+    assert (ER : fin L = R).
+    { unfold L, R. change (fin (red_lanes ?h ?z ?a ?b ?c ?e ?f ?g ?i ?j ?k ?l)) with (reduce2_var h z a b c e f g i j k l).
+      pose proof (Z.mod_pos_bound (Ccol 0) p_s Hps). pose proof (Z.mod_pos_bound (Ccol 0) n_s Hns).
+      pose proof (Z.mod_pos_bound (Ccol 2) p_s Hps). pose proof (Z.mod_pos_bound (Ccol 2) n_s Hns).
+      rewrite reduce2_var_eq by lia. unfold reduce2.
+      assert (Hh : has_h d = false -> Ccol 1 = 0).
+      { intros E. unfold Ccol. rewrite !(col_sum_noh val d _ E), (Hoff1 E). reflexivity. }
+      destruct (has_h d) eqn:Eh; [| rewrite (Hh eq_refl), Z.mod_0_l, Z.mod_0_l by lia];
+        (destruct (has_z d) eqn:Ez;
+         [ apply reduce2_lanes_zcong; rewrite Z.mod_mod by lia; [exact (proj1 (Hzc eq_refl)) | exact (proj2 (Hzc eq_refl))]
+         | unfold zval, has_z in *; destruct (dz d); [discriminate Ez | rewrite Z.mod_0_l, Z.mod_0_l by lia; reflexivity]]). }
+    pose proof (reduce2_words (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval HC0 HCh HC1 HC2 Hz HT HT2 HZ) as Hw.
+    pose proof (reduce2_mod_q (Ccol 0) (Ccol 1) (Ccol 2) (Ccol 3) zval HC0 HCh HC1 HC2 Hz HT HT2 HZ) as Hm.
+    cbv zeta in Hw, Hm. fold R in Hw, Hm. destruct Hw as (HR0 & HR1 & HRb).
+    rewrite value_eq in Hm. rewrite (toff_shift _ _ _ _ Hoff) in Hm.
+    assert (HL : 0 <= fst L < p_s) by (unfold L, red_lanes; cbn [fst]; unfold fadd; apply Z.mod_pos_bound; lia).
+    assert (HLn : 0 <= snd L < 2 ^ 256) by (unfold L, red_lanes; cbn [snd]; unfold sadd; apply mod_n_s_word).
+    assert (EL0 : fst R = fst L) by (rewrite <- ER; reflexivity).
+    assert (EL1 : snd R = snd (fin L)) by (rewrite <- ER; reflexivity).
+    pose proof (proj1 (Z.mod_pos_bound _ _ Hns) : 0 <= snd (fin L) mod n_s) as _.
+    assert (HR1w : snd R < 2 ^ 256) by (rewrite EL1; unfold fin, smul; cbn [snd]; apply mod_n_s_word).
+    unfold dot_t, red_t.
+    destruct (dfold d) eqn:Ef.
+    - pose proof (fold_eval w _ V (fst L) (snd L) HL HLn Hcore) as Hf.
+      cbv zeta in Hf.
+      replace (snd (fin (fst L, snd L))) with (snd R) in Hf by (rewrite EL1, <- surjective_pairing; reflexivity).
+      rewrite <- EL0 in Hf.
+      destruct (fold2_spec (fst R) (snd R) ltac:(lia) ltac:(lia) ltac:(pose proof (Hfold eq_refl) as HFo; fold R in HFo; exact HFo)) as (Ef2 & HF0 & HFB & HFq).
+      rewrite Ef2 in Hf. cbv zeta in Hf. cbn [fst snd] in Hf.
+      set (t := fst R / FOLD_UNIT) in *.
+      set (ab := nth (Z.to_nat t) FOLD (0, 0)) in *.
+      do 2 eexists. split; [unfold elem; exact Hf|]. pose proof FOLD0_bounds. pose proof FOLD1_bounds. pose proof n_s_bounds.
+      pose proof (Hfold eq_refl) as HFo. fold R in HFo.
+      split; [lia|]. split; [lia|]. split.
+      + split; [lia|]. assert (snd R <= RZ / p_s) by (apply Z.div_le_lower_bound; [lia | unfold RZ; nia]). lia.
+      + rewrite HFq. exact Hm.
+    - pose proof (fin_eval w _ V (fst L) (snd L) (ltac:(pose proof p_s_bounds; lia)) HLn Hcore) as Hf.
+      replace (fin (fst L, snd L)) with R in Hf by (rewrite <- ER, <- surjective_pairing; reflexivity).
+      do 2 eexists. split; [unfold elem; exact Hf|]. split; [lia|]. split; [lia|]. split.
+      + split; [lia | unfold RZ; lia].
+      + exact Hm.
+  Qed.
+End DotSpec.

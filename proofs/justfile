@@ -1,0 +1,22 @@
+# The Rocq proofs, in three parts: each folder has its own justfile, loaded here as a module.
+#   just common::prove      the curve-independent part (common/)
+#   just bn254::prove       the Groth16 verifier on BN254 (groth16-bn254/), with common
+#   just bls::prove         the verifiers on BLS12-381 (bls12-381/, two tracks: see its CLAUDE.md)
+# Each part's recipes run in its folder; all parts build with the one _CoqProject here.
+set minimum-version := '1.38.0'
+
+mod common
+mod bn254 'groth16-bn254'
+mod bls 'bls12-381'
+
+# List the recipes of every part.
+default:
+    @just --list --list-submodules
+
+# Build every proof there is: BN254 (which prints Check.v's report), common, BLS12-381.  BN254 goes first: it writes
+# its Generated/ files, which a makefile over the whole _CoqProject needs (bls12-381/roadmap.md, D-G-11).
+prove: bn254::prove common::prove bls::prove
+
+# Remove every part's build and generated files, and the Rocq makefile.
+clean: common::clean bn254::clean bls::clean
+    rm -f -- Makefile.rocq Makefile.rocq.conf .Makefile.rocq.d

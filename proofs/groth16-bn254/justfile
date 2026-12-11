@@ -1,0 +1,74 @@
+# The Groth16 verifier on BN254 (logical root BN254).  A module of ../justfile (`just bn254::prove` there), or run
+# here (`just prove`).  Recipes run in this folder; the Rocq build runs in proofs/ on its one _CoqProject.
+set minimum-version := '1.38.0'
+
+# the curve-independent translators
+common := '../common/tools'
+# written by `prove`, not committed
+gen := 'theories/Generated'
+
+# The program the proofs are about: the closed export of the fixture's key, and its witness (not committed).
+fixture := 'fixtures/multiplier'
+out := '../../build/proofs'
+python := env('PYTHON', 'python3')
+# The 9 key-independent functions (theories/Functions/), translated on their own, and the sha256 of that
+# translation without its header: the text the proofs are about, in the export and in main alike.
+# A key or generator that changes it stops `prove`.
+functions := 'BITS8,DIGIT8,TOP2,EVAL,QCHUNK,T6,STEP_D,STEP_D_,STEP_A'
+functions_sha256 := '37583459a43b34662efb632e980c21dc619877206ec8dc2c7c2d1a43a36c3735'
+# The last step of main's Miller loop: theories/Generated/MainLoop.v is it and the definitions it uses.
+main_loop := 'n10848'
+# The part of main (its path, by child) that computes the loop's input: setup. MainSetup.v is it.
+main_setup := '2112111'
+# The part of main after the loop: final (the identity check and the two hashes). MainFinal.v is it.
+main_final := '2112112'
+# main's range check a_0 < r (the public input word against the scalar field's modulus). MainRange.v is it.
+main_range := 'n10965'
+# Definitions of the export that theories/Tests/BlocksExport.v checks against the blocks of Arith/Blocks.v.
+samples := 'n60,n63,n70,n74,n75,n76,n127,n1002,n10965'
+
+# List the recipes.
+default:
+    @just --list
+
+# Write the closed export and the fixture's witness into build/proofs.
+export:
+    mkdir -p {{ out }}
+    {{ python }} tools/export.py program {{ fixture }}/verification_key.json {{ out }}/groth16_verifier.simpl
+    {{ python }} tools/export.py witness {{ fixture }} {{ out }}/groth16.wit
+
+# Write simple-groth16's own program for the fixture's key (one public input) into build/proofs: M5's first target.
+main:
+    mkdir -p {{ out }}
+    {{ python }} ../../tools/groth16_snarkjs.py program {{ fixture }}/verification_key.json --values 1 --out {{ out }}/main
+
+# The translators keep an unchanged file in theories/Generated, so only what changed is rebuilt.
+# Build every proof, and print what each main theorem rests on (theories/Check.v). Needs Rocq 9.
+prove: export main
+    mkdir -p {{ gen }}
+    {{ python }} {{ common }}/simpl2rocq.py ../../examples/fp_mul.simpl {{ gen }}/FpMul.v
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/groth16_verifier.simpl {{ gen }}/Verifier.v
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/groth16_verifier.simpl {{ gen }}/Functions.v --only {{ functions }}
+    test "$(sed '1,/^$/d' {{ gen }}/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo 'the 9 functions are not the proven text' >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ out }}/MainFunctions.v --only {{ functions }}
+    test "$(sed '1,/^$/d' {{ out }}/MainFunctions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo "main's 9 functions are not the proven text" >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainLoop.v --only {{ main_loop }} --outside BN254.Generated.Functions {{ functions }}
+    {{ python }} tools/loop2rocq.py {{ out }}/main.simpl {{ gen }}/MainSteps.v
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainSetup.v --sub main_setup main {{ main_setup }} --only main_setup --outside 'BN254.Generated.Functions BN254.Generated.MainLoop' {{ main_loop }},{{ functions }}
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainFinal.v --sub main_final main {{ main_final }} --only main_final --outside 'BN254.Generated.Functions BN254.Generated.MainLoop' {{ main_loop }},{{ functions }}
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainRange.v --only {{ main_range }} --outside 'BN254.Generated.Functions BN254.Generated.MainLoop' {{ main_loop }},{{ functions }}
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/groth16_verifier.simpl {{ gen }}/Samples.v --only {{ samples }}
+    {{ python }} {{ common }}/wit2rocq.py {{ out }}/groth16.wit {{ gen }}/Witness.v --cases {{ fixture }}/cases.json
+    {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
+    cd .. && rocq makefile -f _CoqProject -o Makefile.rocq && make -f Makefile.rocq -j groth16-bn254/theories/Check.vo
+
+# theories/Run/RunVerifier.v: the model must agree with the harness on the real program.
+# Also run the export inside Rocq on the fixture's witness and the differential cases (about 10 minutes).
+prove-run: prove
+    cd .. && make -f Makefile.rocq groth16-bn254/theories/Run/RunVerifier.vo
+
+# Remove this part's Rocq build, its generated files and what `export` and `main` wrote.
+clean:
+    rm -rf -- {{ gen }}
+    rm -f -- {{ out }}/groth16_verifier.simpl {{ out }}/groth16.wit {{ out }}/main.simpl {{ out }}/MainFunctions.v
+    find theories \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' \) -delete

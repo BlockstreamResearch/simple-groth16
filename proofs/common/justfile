@@ -1,0 +1,21 @@
+# The curve-independent proofs (logical root Common).  A module of ../justfile (`just common::prove` there), or run
+# here (`just prove`).  Recipes run in this folder; the Rocq build runs in proofs/ on its one _CoqProject.
+set minimum-version := '1.38.0'
+
+python := env('PYTHON', 'python3')
+
+# List the recipes.
+default:
+    @just --list
+
+# Build common/theories: the Simplicity model, the certificates, the group law. Nothing exported or generated.
+prove:
+    cd .. && rocq makefile -f _CoqProject -o Makefile.rocq && make -f Makefile.rocq -j $(grep '^common/.*\.v$' _CoqProject | sed 's/\.v$/.vo/')
+
+# Rewrite theories/Tests/Sha256Tests.v (committed) from Python's hashlib.
+sha256-tests:
+    {{ python }} tools/gen_tests.py theories/Tests/Sha256Tests.v
+
+# Remove this part's Rocq build.
+clean:
+    find theories \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' \) -delete

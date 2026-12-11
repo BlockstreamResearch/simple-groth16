@@ -1,0 +1,95 @@
+# The verifiers on BLS12-381 (logical root BLS12381): see README.md and CLAUDE.md.  A module of ../justfile
+# (`just bls::prove` there), or run here.  Recipes run in this folder; the Rocq build runs in proofs/.
+# Two tracks write proofs here at the same time (CLAUDE.md, Ownership): track A edits only gen-impl, prove-run and
+# the recipes under `# ---- track A`; track B only gen-math and the recipes under `# ---- track B`.
+set minimum-version := '1.38.0'
+
+python := env('PYTHON', 'python3')
+# The key the proofs will be about: the repository's BLS12-381 example (a toy setup, examples/README.md).
+fixture := '../../examples/multiplier_bls12381'
+out := '../../build/proofs/bls12-381'
+# the curve-independent translators
+common := '../common/tools'
+# written by gen-impl and gen-math, not committed
+gen := 'theories/Generated'
+
+# List the recipes.
+default:
+    @just --list
+
+# Write simple-groth16's BLS12-381 Groth16 program for the fixture's key (one public input) into build/proofs/bls12-381.
+main:
+    mkdir -p {{ out }}
+    {{ python }} ../../tools/groth16_snarkjs.py program {{ fixture }}/verification_key.json --values 1 --out {{ out }}/main
+
+# Translate main into Rocq, as a check of the model: it stops at the first jet that common/theories/Simplicity lacks.
+translate: main
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ out }}/Main.v
+
+# Build every bls12-381/ file of _CoqProject, after what gen-impl and gen-math write.  The makefile is made from
+# _CoqProject without groth16-bn254's files, so this part builds without BN254's generated files.
+prove: gen-impl gen-math
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ..
+    targets=$(grep '^bls12-381/.*\.v$' _CoqProject | sed 's/\.v$/.vo/' || true)
+    if [ -z "$targets" ]; then echo 'bls12-381: no proofs yet'; exit 0; fi
+    grep -v '^groth16-bn254/.*\.v$' _CoqProject > _CoqProject.bls
+    rocq makefile -f _CoqProject.bls -o Makefile.bls
+    make -f Makefile.bls -j $targets
+    echo "bls12-381: built $(echo $targets | wc -w | tr -d ' ') files"
+
+# Remove this part's Rocq build, its generated files and what `main` wrote.
+clean:
+    rm -rf -- {{ out }} {{ gen }}
+    rm -f -- ../_CoqProject.bls ../Makefile.bls ../Makefile.bls.conf ../.Makefile.bls.d
+    if [ -d theories ]; then find theories \( -name '*.vo' -o -name '*.vo[ks]' -o -name '*.glob' -o -name '.*.aux' -o -name '.*.cache' \) -delete; fi
+
+# ---- track A (implementation): gen-impl, prove-run and the recipes below, down to the track B marker
+
+# The sha256 of main.simpl that track A's proofs are about (roadmap.md, Target): a key or generator that changes it
+# stops gen-impl, and with it prove.
+main_sha256 := '3ed229c8cce63cc3bd21bcd70eb1c22186074d8ee31ab438ff3f0d04dfc2893d'
+# main's named functions (theories/Generated/Functions.v), and the sha256 of their translation without its header:
+# the text the proofs are about (as BN254's functions_sha256).
+functions := 'BITS4,DIGIT4,AZ,STEP_A,STEP_D_,STEP_D,STEP_DG,STEP_DGE,QCHUNK,BITS8,DIGIT8'
+functions_sha256 := '1e5f1a9002e18f09e1c256eff68e117407791f82859a13e3dc0dbf4e43deab2c'
+# The last step of main's Miller loop: theories/Generated/MainLoop.v is it and the definitions it uses.
+main_loop := 'n25176'
+# The fixed parts of fp.py's reduction (tools/cores.py), proven once in theories/Arith/Blocks.v.
+cores := 'A_HZ,D_HZ,E_HZ,A_HN,D_HN,E_HN,A_NZ,D_NZ,E_NZ,A_NN,D_NN,E_NN,F,FOLD1,FOLD2,FOLD3'
+# The functions whose block IR tools/ir2rocq.py writes (theories/Generated/IRFuncs.v).
+ir_functions := 'STEP_D_'
+
+# The translators keep an unchanged file, so only what changed is rebuilt.
+# Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
+gen-impl: main
+    mkdir -p {{ gen }}
+    test "$(shasum -a 256 {{ out }}/main.simpl | cut -d' ' -f1)" = {{ main_sha256 }} || { echo 'main is not the pinned program (roadmap.md, Target)' >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Main.v
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/Functions.v --only {{ functions }}
+    test "$(sed '1,/^$/d' {{ gen }}/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo "main's functions are not the proven text" >&2; exit 1; }
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainLoop.v --only {{ main_loop }} --outside BLS12381.Generated.Functions {{ functions }}
+    {{ python }} tools/loop2rocq.py {{ out }}/main.simpl {{ gen }}/MainSteps.v
+    {{ python }} tools/cores.py {{ out }}/cores.simpl
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/cores.simpl {{ gen }}/Cores.v --only {{ cores }} --outside BLS12381.Generated.Functions DIGIT4
+    {{ python }} tools/ir2rocq.py {{ fixture }}/verification_key.json {{ gen }}/IRFuncs.v {{ ir_functions }}
+    {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
+    {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v
+
+# Rewrite ../common/theories/Tests/JetTests.v (committed): the jets A1 added, against Python.
+jet-tests:
+    {{ python }} {{ common }}/gen_tests.py --jets ../common/theories/Tests/JetTests.v
+
+# Compile main's whole translation, Generated/Main.v (2.5 min, 14 GB of memory: not in prove, roadmap-impl.md D-A-03);
+# then run it on the fixture's witness (A2: not yet).
+prove-run: prove
+    cd .. && make -f Makefile.bls common/theories/Simplicity/Term.vo
+    cd .. && rocq compile -Q common/theories Common -Q bls12-381/theories BLS12381 bls12-381/theories/Generated/Main.v
+
+# ---- track B (math): gen-math and the recipes below
+
+# Write track B's generated files into theories/Generated (Keys*.v).
+gen-math:
+    @true

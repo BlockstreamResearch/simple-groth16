@@ -56,6 +56,8 @@ functions := 'BITS4,DIGIT4,AZ,STEP_A,STEP_D_,STEP_D,STEP_DG,STEP_DGE,QCHUNK,BITS
 functions_sha256 := '1e5f1a9002e18f09e1c256eff68e117407791f82859a13e3dc0dbf4e43deab2c'
 # The last step of main's Miller loop: theories/Generated/MainLoop.v is it and the definitions it uses.
 main_loop := 'n25176'
+# The fixed parts of fp.py's reduction (tools/cores.py), proven once in theories/Arith/Blocks.v.
+cores := 'A_HZ,D_HZ,E_HZ,A_HN,D_HN,E_HN,A_NZ,D_NZ,E_NZ,A_NN,D_NN,E_NN,F,FOLD1,FOLD2,FOLD3'
 
 # The translators keep an unchanged file, so only what changed is rebuilt.
 # Write track A's generated files into theories/Generated (Main*.v, Witness*.v, Rel*.v, Samples*.v).
@@ -67,6 +69,8 @@ gen-impl: main
     test "$(sed '1,/^$/d' {{ gen }}/Functions.v | shasum -a 256 | cut -d' ' -f1)" = {{ functions_sha256 }} || { echo "main's functions are not the proven text" >&2; exit 1; }
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/main.simpl {{ gen }}/MainLoop.v --only {{ main_loop }} --outside BLS12381.Generated.Functions {{ functions }}
     {{ python }} tools/loop2rocq.py {{ out }}/main.simpl {{ gen }}/MainSteps.v
+    {{ python }} tools/cores.py {{ out }}/cores.simpl
+    {{ python }} {{ common }}/simpl2rocq.py {{ out }}/cores.simpl {{ gen }}/Cores.v --only {{ cores }} --outside BLS12381.Generated.Functions DIGIT4
     {{ python }} tools/rel2rocq.py {{ fixture }} {{ gen }}/RelTest.v
     {{ python }} tools/fp_mul.py {{ out }}/fp_mul.simpl
     {{ python }} {{ common }}/simpl2rocq.py {{ out }}/fp_mul.simpl {{ gen }}/FpMul.v

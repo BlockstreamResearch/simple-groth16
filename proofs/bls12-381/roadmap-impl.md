@@ -11,12 +11,21 @@ prefix: `bls-impl:`.
 
 - **Branch:** `feat/rocq-proofs-bls`, folder `simple-groth16/` (one branch since 2026-12-10, D-G-14; the work up
   to `5954872` was on `feat/rocq-bls-impl`, merged at `e1c909a`).
-- **Stopped at:** A1, A3, A4, A7 done (2026-12-11). **Next: A5**, the block library, built for the checker
-  (A6, D-A-11 to come): `Arith/Blocks.v` with `dot_t` (Sym's text of `Fp.dot` from its parameters: the
-  products with column, sign and parts; the offsets; h; the z lanes; fold), the generic lane lemmas, the fixed
-  cores (stages a–e for each h/z variant, proven over variables as `core_eval`), the fold (`DIGIT4` select +
-  `fold2_spec`), `lin`, the scopes (`Fp._ready`, `chain`), the zero check and the 2^384 check. Check:
-  `cd proofs && just bls::prove` (`bls12-381: built 17 files`, about 2.5 min from clean, `MainLoop.v` 122 s).
+- **Stopped at:** A5 in progress (2026-12-11): the sum of products is done. `Arith/Blocks.v`: the fixed parts of
+  `Fp._reduce`/`_finish` from `Generated/Cores.v` (`tools/cores.py`), proven over any lanes (`core_eval` for the
+  four h/z variants, `fin_eval`, `fold_eval` + `fold_select`). `Arith/Dot.v`: `dot_t` (`Fp._dot`'s text from its
+  parameters `dotp`: terms with sign, cut and mask, column offsets, z lanes, fold; equal to the pilot's text by
+  `reflexivity`) and `dot_spec` (for any operands: two words, the generator's bounds, value Σ s X Y R⁻¹ + plus −
+  minus in F_q). **Next** (D-A-11): (1) `lin_t`/`lin_spec` in `Dot.v`: `Fp._lin`'s word path is `Pair (lo) (hi)`, each
+  `zlane_from` (a sum with the negated sum and a constant k0 / k1; `main` has no `_lin` reduction); exact words
+  when Σ b0 + k0 < ρ, Σ b1 + k1 < n_s, and k0 + k1 ρ ≡ 0 (mod q); (2) A6: `Cert/IR.v` with `pexpr`, `aval` (`AElem
+  b0 b1 f`, pairs, unit, `AAny`), `blk` (structural nodes as BN254's, `BDot dotp`, `BLin`, checks), `acheck`
+  computing `Fp._plan`'s bounds and conditions from the operands' bounds, and `acheck_sound` by `dot_spec`;
+  (3) the IR of each function is written by a new tool, `tools/ir2rocq.py`: it records `Fp._dot`/`_lin`'s
+  parameters while generating `main` and matches their texts in the function bodies (instead of BN254's Rocq
+  `decompile`); `compile ir = F` is checked by conversion, so the tool is not trusted. (4) Gate (A6): `STEP_D_`
+  checked by `vm_compute`. Check: `cd proofs && just bls::prove` (`bls12-381: built 20 files`; `Dot.v` 25 s,
+  its `dot_spec` Qed 23 s).
 - **Published for track B:** Pairing/Relations.v at c47f2f3
 - **Waiting on:** nothing. Track A needs nothing from track B.
 
@@ -364,6 +373,20 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
   PAD0..PAD8`. So the BN254 plan holds as it was: the step functions are proven once each (A8), and their text is
   pinned by `functions_sha256` (A1's last box). The loop's module leaves them out (`--outside`).
 
+- D-A-11 (2026-12-11) **A5/A6's design: blocks as text written from parameters, proven once for any operands; a
+  function's IR written by a Python tool, checked by conversion.** A `dot` is a variable part (the operands' tree,
+  the lanes, the z lanes: `Arith/Dot.v`, generic lemmas by induction as BN254's `crt_dot_spec`) and fixed parts
+  that depend only on (h, z, fold) (`Generated/Cores.v`, proven once over variables in `Arith/Blocks.v`, as the
+  pilot's `core_eval`). Considered: (a) a reflective abstract interpreter on Simplicity terms with polynomials
+  mod ρ, n_s, q (no text to reproduce, but exact divisions and the fold's case tree need path-sensitive
+  reasoning: a larger proof); (b) BN254's Rocq `decompile` (parsing the dot's tree, lanes and z lanes back into
+  parameters is long and brittle). Chose the template approach with the parameters recorded by the generator
+  itself (`tools/ir2rocq.py`, to come): the tool cannot make a wrong proof, because `compile ir = F` is checked by
+  `reflexivity`. Traps met: `apply` of a lemma with a different shape (`0 <= ?x mod 2^128 < _` against a
+  variable) made the unifier reduce a modulus for minutes (bounds now by goal shape, `bnd`); `rewrite <-
+  !lemma` loops when the result matches again; `exact H` where H differs from the goal only by convertible
+  witnesses unfolded `encode 8` (24 s; use `eexists` from H).
+
 ## Log
 
 - 2026-12-10: roadmap written by the coordinator. Not started.
@@ -388,3 +411,6 @@ The decisions behind the split are D-G-01..D-G-09 in `roadmap.md`; the toolchain
 - 2026-12-11: A7 done (and A1's last box): `Main/Steps.v`, `Main/Loop.v`, `Main/Bodies.v`, `Pairing/Bounds.v`,
   `tools/loop2rocq.py`; `Generated/Functions.v` 1.8 s, `Generated/MainLoop.v` 122 s and 10.6 GB (D-A-09). `just
   bls::prove` 132 s, 17 files. Sessions for A7: under 1.
+
+- 2026-12-11: A5 in progress: `Generated/Cores.v` (185 definitions), `Arith/Blocks.v` 7 s, `Arith/Dot.v` 25 s (its
+  `dot_spec` Qed 23 s: a kernel conversion to find later). `dot_t` equals the pilot's product by `reflexivity`.
